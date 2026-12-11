@@ -70,7 +70,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 590706965;
+  int get rustContentHash => 1604601201;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -87,6 +87,12 @@ abstract class RustLibApi extends BaseApi {
   String crateApiSimpleGreet({required String name});
 
   Future<void> crateApiSimpleInitApp();
+
+  Future<String> crateApiImageEditorProcessAndExportImage({
+    required String inputPath,
+    required String outputPath,
+    required EditParams params,
+  });
 }
 
 class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
@@ -169,10 +175,86 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiSimpleInitAppConstMeta =>
       const TaskConstMeta(debugName: "init_app", argNames: []);
 
+  @override
+  Future<String> crateApiImageEditorProcessAndExportImage({
+    required String inputPath,
+    required String outputPath,
+    required EditParams params,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(inputPath, serializer);
+          sse_encode_String(outputPath, serializer);
+          sse_encode_box_autoadd_edit_params(params, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 4,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiImageEditorProcessAndExportImageConstMeta,
+        argValues: [inputPath, outputPath, params],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiImageEditorProcessAndExportImageConstMeta =>
+      const TaskConstMeta(
+        debugName: "process_and_export_image",
+        argNames: ["inputPath", "outputPath", "params"],
+      );
+
   @protected
   String dco_decode_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as String;
+  }
+
+  @protected
+  EditParams dco_decode_box_autoadd_edit_params(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_edit_params(raw);
+  }
+
+  @protected
+  EditParams dco_decode_edit_params(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 11)
+      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    return EditParams(
+      brightness: dco_decode_f_32(arr[0]),
+      contrast: dco_decode_f_32(arr[1]),
+      exposure: dco_decode_f_32(arr[2]),
+      sharpness: dco_decode_f_32(arr[3]),
+      rotationQuarters: dco_decode_i_32(arr[4]),
+      straightenDegrees: dco_decode_f_32(arr[5]),
+      cropX: dco_decode_f_32(arr[6]),
+      cropY: dco_decode_f_32(arr[7]),
+      cropW: dco_decode_f_32(arr[8]),
+      cropH: dco_decode_f_32(arr[9]),
+      quality: dco_decode_u_8(arr[10]),
+    );
+  }
+
+  @protected
+  double dco_decode_f_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as double;
+  }
+
+  @protected
+  int dco_decode_i_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as int;
   }
 
   @protected
@@ -201,6 +283,53 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  EditParams sse_decode_box_autoadd_edit_params(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_edit_params(deserializer));
+  }
+
+  @protected
+  EditParams sse_decode_edit_params(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_brightness = sse_decode_f_32(deserializer);
+    var var_contrast = sse_decode_f_32(deserializer);
+    var var_exposure = sse_decode_f_32(deserializer);
+    var var_sharpness = sse_decode_f_32(deserializer);
+    var var_rotationQuarters = sse_decode_i_32(deserializer);
+    var var_straightenDegrees = sse_decode_f_32(deserializer);
+    var var_cropX = sse_decode_f_32(deserializer);
+    var var_cropY = sse_decode_f_32(deserializer);
+    var var_cropW = sse_decode_f_32(deserializer);
+    var var_cropH = sse_decode_f_32(deserializer);
+    var var_quality = sse_decode_u_8(deserializer);
+    return EditParams(
+      brightness: var_brightness,
+      contrast: var_contrast,
+      exposure: var_exposure,
+      sharpness: var_sharpness,
+      rotationQuarters: var_rotationQuarters,
+      straightenDegrees: var_straightenDegrees,
+      cropX: var_cropX,
+      cropY: var_cropY,
+      cropW: var_cropW,
+      cropH: var_cropH,
+      quality: var_quality,
+    );
+  }
+
+  @protected
+  double sse_decode_f_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getFloat32();
+  }
+
+  @protected
+  int sse_decode_i_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getInt32();
+  }
+
+  @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
@@ -219,12 +348,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  int sse_decode_i_32(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return deserializer.buffer.getInt32();
-  }
-
-  @protected
   bool sse_decode_bool(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getUint8() != 0;
@@ -234,6 +357,43 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_String(String self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_prim_u_8_strict(utf8.encoder.convert(self), serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_edit_params(
+    EditParams self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_edit_params(self, serializer);
+  }
+
+  @protected
+  void sse_encode_edit_params(EditParams self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_f_32(self.brightness, serializer);
+    sse_encode_f_32(self.contrast, serializer);
+    sse_encode_f_32(self.exposure, serializer);
+    sse_encode_f_32(self.sharpness, serializer);
+    sse_encode_i_32(self.rotationQuarters, serializer);
+    sse_encode_f_32(self.straightenDegrees, serializer);
+    sse_encode_f_32(self.cropX, serializer);
+    sse_encode_f_32(self.cropY, serializer);
+    sse_encode_f_32(self.cropW, serializer);
+    sse_encode_f_32(self.cropH, serializer);
+    sse_encode_u_8(self.quality, serializer);
+  }
+
+  @protected
+  void sse_encode_f_32(double self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putFloat32(self);
+  }
+
+  @protected
+  void sse_encode_i_32(int self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putInt32(self);
   }
 
   @protected
@@ -255,12 +415,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_encode_unit(void self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-  }
-
-  @protected
-  void sse_encode_i_32(int self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    serializer.buffer.putInt32(self);
   }
 
   @protected
