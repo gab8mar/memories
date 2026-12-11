@@ -23,7 +23,7 @@ List<Widget> buildDateGroupedSlivers({
         slivers: [
           PinnedHeaderSliver(
             child: Container(
-              color: p.bg.withValues(alpha: 0.92),
+              color: p.bg.withValues(alpha: 0.72),
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
               child: Row(
                 children: [

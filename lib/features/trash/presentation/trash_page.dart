@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:memories/core/database/app_database.dart';
 import 'package:memories/core/theme/app_colors.dart';
+import 'package:memories/core/widgets/app_background.dart';
 import 'package:memories/core/widgets/empty_state.dart';
 import 'package:memories/core/widgets/memories_dialog.dart';
 import 'package:memories/features/albums/presentation/albums_controller.dart';
@@ -43,60 +44,62 @@ class TrashPage extends ConsumerWidget {
     final p = AppPalette.of(context);
     final itemsAsync = ref.watch(trashItemsProvider);
 
-    return Scaffold(
-      backgroundColor: p.bg,
-      appBar: AppBar(
-        backgroundColor: p.bg,
-        leading: CupertinoButton(
-          padding: EdgeInsets.zero,
-          onPressed: () => Navigator.of(context).pop(),
-          child: Icon(
-            CupertinoIcons.chevron_back,
-            color: p.textPrimary,
-            size: 24,
+    return AppBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          leading: CupertinoButton(
+            padding: EdgeInsets.zero,
+            onPressed: () => Navigator.of(context).pop(),
+            child: Icon(
+              CupertinoIcons.chevron_back,
+              color: p.textPrimary,
+              size: 24,
+            ),
           ),
-        ),
-        title: const Text('Papelera'),
-        actions: [
-          if ((itemsAsync.value ?? const []).isNotEmpty)
-            CupertinoButton(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              onPressed: () => _confirmEmpty(context, ref),
-              child: Text(
-                'Vaciar',
-                style: TextStyle(color: p.textPrimary, fontSize: 15),
+          title: const Text('Papelera'),
+          actions: [
+            if ((itemsAsync.value ?? const []).isNotEmpty)
+              CupertinoButton(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                onPressed: () => _confirmEmpty(context, ref),
+                child: Text(
+                  'Vaciar',
+                  style: TextStyle(color: p.textPrimary, fontSize: 15),
+                ),
               ),
-            ),
-        ],
-      ),
-      body: itemsAsync.when(
-        loading: () => const Center(child: CupertinoActivityIndicator()),
-        error: (err, _) => EmptyState(
-          icon: CupertinoIcons.trash,
-          title: 'Error al cargar la papelera',
-          subtitle: '$err',
+          ],
         ),
-        data: (items) {
-          if (items.isEmpty) {
-            return const EmptyState(
-              icon: CupertinoIcons.trash,
-              title: 'Papelera vacía',
-              subtitle:
-                  'Las fotos y videos eliminados se conservan 30 días antes de borrarse definitivamente.',
+        body: itemsAsync.when(
+          loading: () => const Center(child: CupertinoActivityIndicator()),
+          error: (err, _) => EmptyState(
+            icon: CupertinoIcons.trash,
+            title: 'Error al cargar la papelera',
+            subtitle: '$err',
+          ),
+          data: (items) {
+            if (items.isEmpty) {
+              return const EmptyState(
+                icon: CupertinoIcons.trash,
+                title: 'Papelera vacía',
+                subtitle:
+                    'Las fotos y videos eliminados se conservan 30 días antes de borrarse definitivamente.',
+              );
+            }
+            return ListView.separated(
+              physics: const BouncingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
+              ),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+              itemCount: items.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 10),
+              itemBuilder: (context, index) {
+                return _TrashItemTile(item: items[index], palette: p);
+              },
             );
-          }
-          return ListView.separated(
-            physics: const BouncingScrollPhysics(
-              parent: AlwaysScrollableScrollPhysics(),
-            ),
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-            itemCount: items.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 10),
-            itemBuilder: (context, index) {
-              return _TrashItemTile(item: items[index], palette: p);
-            },
-          );
-        },
+          },
+        ),
       ),
     );
   }
