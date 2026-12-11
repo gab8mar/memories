@@ -55,3 +55,6 @@ rust/target/
 *.jks
 *.keystore
 android/key.properties
+
+# Local release distribution staging
+dist/
