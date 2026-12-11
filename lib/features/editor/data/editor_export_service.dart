@@ -1,0 +1,97 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:memories/features/editor/domain/edit_state.dart';
+import 'package:memories/src/rust/api/image_editor.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:photo_manager/photo_manager.dart';
+
+class EditorExportService {
+  static const _mediaChannel = MethodChannel('com.gab8mar.memories/media');
+
+  Future<AssetEntity?> exportEdited({
+    required AssetEntity asset,
+    required File inputFile,
+    required PhotoEditState editState,
+    required bool overwriteOriginal,
+  }) async {
+    final tempDir = await getTemporaryDirectory();
+    final ext = inputFile.path.toLowerCase().endsWith('.png') ? 'png' : 'jpg';
+    final ts = DateTime.now().millisecondsSinceEpoch;
+    final tempOutPath = '${tempDir.path}/memories_edit_$ts.$ext';
+
+    try {
+      await processAndExportImage(
+        inputPath: inputFile.path,
+        outputPath: tempOutPath,
+        params: EditParams(
+          brightness: editState.brightness,
+          contrast: editState.contrast,
+          exposure: editState.exposure,
+          sharpness: editState.sharpness,
+          rotationQuarters: editState.rotationQuarters,
+          straightenDegrees: editState.straightenDegrees,
+          cropX: editState.cropRect.left,
+          cropY: editState.cropRect.top,
+          cropW: editState.cropRect.width,
+          cropH: editState.cropRect.height,
+          quality: 92,
+        ),
+      );
+
+      if (ext == 'jpg') {
+        await _mediaChannel.invokeMethod<bool>('copyExif', {
+          'srcPath': inputFile.path,
+          'dstPath': tempOutPath,
+        });
+      }
+
+      if (overwriteOriginal) {
+        final overwritten =
+            await _mediaChannel.invokeMethod<bool>('overwriteFile', {
+                  'srcPath': tempOutPath,
+                  'targetPath': inputFile.path,
+                }) ??
+                false;
+        if (overwritten) {
+          return asset;
+        }
+        // Fallback when Scoped Storage blocks direct overwrite on Android 11+.
+        final saved = await PhotoManager.editor.saveImageWithPath(
+          tempOutPath,
+          title: asset.title ?? 'IMG_edited_$ts.$ext',
+          relativePath: asset.relativePath,
+          creationDate: asset.createDateTime,
+        );
+        await PhotoManager.editor.deleteWithIds([asset.id]);
+        return saved;
+      }
+
+      final baseTitle = _buildEditedTitle(asset.title, ts, ext);
+      return await PhotoManager.editor.saveImageWithPath(
+        tempOutPath,
+        title: baseTitle,
+        relativePath: asset.relativePath,
+        creationDate: asset.createDateTime,
+      );
+    } finally {
+      final tempFile = File(tempOutPath);
+      if (await tempFile.exists()) {
+        await tempFile.delete();
+      }
+    }
+  }
+
+  String _buildEditedTitle(String? originalTitle, int ts, String ext) {
+    final raw = (originalTitle ?? 'IMG').trim();
+    final dot = raw.lastIndexOf('.');
+    final stem = dot > 0 ? raw.substring(0, dot) : raw;
+    final cleanStem = stem.isEmpty ? 'IMG' : stem;
+    return '${cleanStem}_edited_$ts.$ext';
+  }
+}
+
+final editorExportServiceProvider = Provider<EditorExportService>((ref) {
+  return EditorExportService();
+});

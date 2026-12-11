@@ -7,5 +7,77 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+// These functions are ignored because they are not marked as `pub`: `apply_crop`, `apply_rotation_quarters`, `apply_tone_adjustments`, `apply_unsharp`, `rotate_bilinear`, `save_output`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `fmt`
+
 String engineVersion() =>
     RustLib.instance.api.crateApiImageEditorEngineVersion();
+
+Future<String> processAndExportImage({
+  required String inputPath,
+  required String outputPath,
+  required EditParams params,
+}) => RustLib.instance.api.crateApiImageEditorProcessAndExportImage(
+  inputPath: inputPath,
+  outputPath: outputPath,
+  params: params,
+);
+
+class EditParams {
+  final double brightness;
+  final double contrast;
+  final double exposure;
+  final double sharpness;
+  final int rotationQuarters;
+  final double straightenDegrees;
+  final double cropX;
+  final double cropY;
+  final double cropW;
+  final double cropH;
+  final int quality;
+
+  const EditParams({
+    required this.brightness,
+    required this.contrast,
+    required this.exposure,
+    required this.sharpness,
+    required this.rotationQuarters,
+    required this.straightenDegrees,
+    required this.cropX,
+    required this.cropY,
+    required this.cropW,
+    required this.cropH,
+    required this.quality,
+  });
+
+  @override
+  int get hashCode =>
+      brightness.hashCode ^
+      contrast.hashCode ^
+      exposure.hashCode ^
+      sharpness.hashCode ^
+      rotationQuarters.hashCode ^
+      straightenDegrees.hashCode ^
+      cropX.hashCode ^
+      cropY.hashCode ^
+      cropW.hashCode ^
+      cropH.hashCode ^
+      quality.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is EditParams &&
+          runtimeType == other.runtimeType &&
+          brightness == other.brightness &&
+          contrast == other.contrast &&
+          exposure == other.exposure &&
+          sharpness == other.sharpness &&
+          rotationQuarters == other.rotationQuarters &&
+          straightenDegrees == other.straightenDegrees &&
+          cropX == other.cropX &&
+          cropY == other.cropY &&
+          cropW == other.cropW &&
+          cropH == other.cropH &&
+          quality == other.quality;
+}

@@ -6,11 +6,12 @@ import 'package:memories/core/theme/app_colors.dart';
 import 'package:memories/core/widgets/empty_state.dart';
 import 'package:memories/core/widgets/grouped_media_slivers.dart';
 import 'package:memories/core/widgets/large_title_header.dart';
-import 'package:memories/core/widgets/quick_preview_sheet.dart';
+import 'package:memories/features/viewer/presentation/media_viewer_page.dart';
 import 'package:memories/features/favorites/data/favorites_repository.dart';
 import 'package:memories/features/favorites/presentation/favorites_controller.dart';
 import 'package:memories/features/gallery/domain/date_section.dart';
 import 'package:memories/features/gallery/presentation/gallery_controller.dart';
+import 'package:memories/features/settings/presentation/grid_columns_controller.dart';
 import 'package:photo_manager/photo_manager.dart';
 
 class GalleryTab extends ConsumerStatefulWidget {
@@ -55,6 +56,7 @@ class _GalleryTabState extends ConsumerState<GalleryTab> {
     final p = AppPalette.of(context);
     final state = ref.watch(galleryControllerProvider);
     final favoriteIds = ref.watch(favoriteIdsProvider).value ?? const <String>{};
+    final columns = ref.watch(gridColumnsProvider);
     final sections = groupByDay(state.items, (e) => e.createDateTime);
 
     return NotificationListener<ScrollNotification>(
@@ -124,7 +126,18 @@ class _GalleryTabState extends ConsumerState<GalleryTab> {
               sections: sections,
               favoriteIds: favoriteIds,
               isLoadingMore: state.isLoadingMore,
-              onTapAsset: (asset) => openQuickPreview(context, asset),
+              columns: columns,
+              onTapAsset: (asset) {
+                final flat = sections.expand((s) => s.items).toList();
+                final idx = flat.indexWhere((e) => e.id == asset.id);
+                openMediaViewer(
+                  context,
+                  assets: flat,
+                  initialIndex: idx < 0 ? 0 : idx,
+                  onMediaMutated: () =>
+                      ref.read(galleryControllerProvider.notifier).refresh(),
+                );
+              },
               onLongPressAsset: (asset) {
                 HapticFeedback.lightImpact();
                 ref.read(favoritesRepositoryProvider).toggleFavorite(asset.id);
