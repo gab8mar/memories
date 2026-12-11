@@ -46,6 +46,7 @@ dependencies:
   drift: ^2.36.0
   drift_flutter: ^0.3.1
   cupertino_ui: ^1.1.8
+  video_player: ^2.14.1
 
 dev_dependencies:
   flutter_test:

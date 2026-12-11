@@ -6,7 +6,7 @@ import 'package:memories/core/theme/app_colors.dart';
 import 'package:memories/core/widgets/empty_state.dart';
 import 'package:memories/core/widgets/large_title_header.dart';
 import 'package:memories/core/widgets/media_grid_tile.dart';
-import 'package:memories/core/widgets/quick_preview_sheet.dart';
+import 'package:memories/features/viewer/presentation/media_viewer_page.dart';
 import 'package:memories/features/favorites/data/favorites_repository.dart';
 import 'package:memories/features/favorites/presentation/favorites_controller.dart';
 
@@ -95,7 +95,11 @@ class FavoritesTab extends ConsumerWidget {
                         asset: asset,
                         thumbPx: thumbPx,
                         isFavorite: true,
-                        onTap: () => openQuickPreview(context, asset),
+                        onTap: () => openMediaViewer(
+                          context,
+                          assets: assets,
+                          initialIndex: index,
+                        ),
                         onLongPress: () {
                           HapticFeedback.lightImpact();
                           ref
