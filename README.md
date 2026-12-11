@@ -35,7 +35,10 @@ memories/
 
 ## Descargas
 
-Las versiones compiladas (APK) estarán disponibles en [GitHub Releases](https://github.com/gab8mar/memories/releases/latest).
+Las versiones compiladas (APK) están disponibles en [GitHub Releases](https://github.com/gab8mar/memories/releases/latest).
+Para Motorola Moto G14 y la mayoría de dispositivos Android recientes (64 bits), descarga `memories-v0.1.0-arm64-v8a.apk` (o el archivo `arm64-v8a` de la última versión).
+
+> **Nota de privacidad:** Memories abre y funciona 100% sin conexión a internet. La red únicamente se consulta de forma explícita cuando pulsas **Ajustes → Actualizar**.
 
 ## Licencia
 
