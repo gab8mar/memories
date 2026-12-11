@@ -6,9 +6,10 @@ import 'package:memories/core/theme/app_colors.dart';
 import 'package:memories/core/widgets/empty_state.dart';
 import 'package:memories/core/widgets/large_title_header.dart';
 import 'package:memories/core/widgets/media_grid_tile.dart';
-import 'package:memories/core/widgets/quick_preview_sheet.dart';
+import 'package:memories/features/viewer/presentation/media_viewer_page.dart';
 import 'package:memories/features/favorites/data/favorites_repository.dart';
 import 'package:memories/features/favorites/presentation/favorites_controller.dart';
+import 'package:memories/features/settings/presentation/grid_columns_controller.dart';
 
 class FavoritesTab extends ConsumerWidget {
   const FavoritesTab({super.key, required this.onOpenSettings});
@@ -19,7 +20,8 @@ class FavoritesTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final p = AppPalette.of(context);
     final assetsAsync = ref.watch(favoriteAssetsProvider);
-    final thumbPx = computeCellThumbPx(context);
+    final columns = ref.watch(gridColumnsProvider);
+    final thumbPx = computeCellThumbPx(context, columns: columns);
 
     return CustomScrollView(
       physics: const BouncingScrollPhysics(
@@ -82,8 +84,8 @@ class FavoritesTab extends ConsumerWidget {
               SliverPadding(
                 padding: const EdgeInsets.only(bottom: 108),
                 sliver: SliverGrid(
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 3,
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: columns,
                     crossAxisSpacing: 2,
                     mainAxisSpacing: 2,
                   ),
@@ -95,7 +97,11 @@ class FavoritesTab extends ConsumerWidget {
                         asset: asset,
                         thumbPx: thumbPx,
                         isFavorite: true,
-                        onTap: () => openQuickPreview(context, asset),
+                        onTap: () => openMediaViewer(
+                          context,
+                          assets: assets,
+                          initialIndex: index,
+                        ),
                         onLongPress: () {
                           HapticFeedback.lightImpact();
                           ref

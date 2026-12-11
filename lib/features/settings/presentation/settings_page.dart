@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,8 +8,12 @@ import 'package:memories/core/theme/app_colors.dart';
 import 'package:memories/core/theme/theme_mode_controller.dart';
 import 'package:memories/core/widgets/memories_dialog.dart';
 import 'package:memories/features/settings/domain/update_info.dart';
+import 'package:memories/features/settings/presentation/grid_columns_controller.dart';
 import 'package:memories/features/settings/presentation/update_controller.dart';
+import 'package:memories/features/trash/presentation/trash_controller.dart';
+import 'package:memories/features/trash/presentation/trash_page.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:path_provider/path_provider.dart';
 
 class SettingsPage extends ConsumerStatefulWidget {
   const SettingsPage({super.key});
@@ -184,11 +190,40 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     await controller.installDownloadedApk();
   }
 
+  Future<void> _clearThumbnailCache() async {
+    PaintingBinding.instance.imageCache.clear();
+    PaintingBinding.instance.imageCache.clearLiveImages();
+    try {
+      final tempDir = await getTemporaryDirectory();
+      final updatesDir = Directory('${tempDir.path}/updates');
+      if (await updatesDir.exists()) {
+        await updatesDir.delete(recursive: true);
+      }
+    } catch (_) {
+      // Ignore temp folder cleanup failures.
+    }
+    if (!mounted) return;
+    await showMemoriesDialog<void>(
+      context: context,
+      title: 'Caché limpiada',
+      message: 'Se liberó la memoria de miniaturas.',
+      actions: [
+        MemoriesDialogAction(
+          label: 'Aceptar',
+          isPrimary: true,
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen<UpdateState>(updateControllerProvider, _handleUpdateState);
     final p = AppPalette.of(context);
     final themeMode = ref.watch(themeModeProvider);
+    final columns = ref.watch(gridColumnsProvider);
+    final trashCount = ref.watch(trashItemsProvider).value?.length ?? 0;
     final updateState = ref.watch(updateControllerProvider);
     final isChecking = updateState.status == UpdateStatus.checking;
     final hasPendingInstall =
@@ -283,6 +318,92 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     ),
                   ],
                 ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Columnas en grilla',
+                      style: TextStyle(
+                        color: p.textPrimary,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: CupertinoSlidingSegmentedControl<int>(
+                        groupValue: columns,
+                        backgroundColor: p.surface,
+                        thumbColor: p.hairline,
+                        onValueChanged: (value) {
+                          if (value != null) {
+                            ref
+                                .read(gridColumnsProvider.notifier)
+                                .setColumns(value);
+                          }
+                        },
+                        children: {
+                          for (final c in const [3, 4, 5])
+                            c: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 7),
+                              child: Text(
+                                '$c',
+                                style: TextStyle(
+                                  color: p.textPrimary,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 22),
+          _SectionLabel(title: 'ALMACENAMIENTO', palette: p),
+          _GroupedCard(
+            palette: p,
+            children: [
+              _SettingsRow(
+                palette: p,
+                icon: CupertinoIcons.trash,
+                title: 'Papelera (30 días)',
+                subtitle: trashCount == 0
+                    ? 'Vacía'
+                    : trashCount == 1
+                    ? '1 elemento'
+                    : '$trashCount elementos',
+                trailing: Icon(
+                  CupertinoIcons.chevron_forward,
+                  size: 16,
+                  color: p.textSecondary,
+                ),
+                onTap: () {
+                  Navigator.of(context).push(
+                    CupertinoPageRoute<void>(
+                      builder: (_) => const TrashPage(),
+                    ),
+                  );
+                },
+              ),
+              _SettingsRow(
+                palette: p,
+                icon: CupertinoIcons.sparkles,
+                title: 'Limpiar caché de miniaturas',
+                subtitle: 'Libera la memoria RAM de miniaturas',
+                trailing: Icon(
+                  CupertinoIcons.chevron_forward,
+                  size: 16,
+                  color: p.textSecondary,
+                ),
+                onTap: _clearThumbnailCache,
               ),
             ],
           ),
