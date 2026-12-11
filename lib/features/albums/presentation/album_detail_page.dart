@@ -1,0 +1,165 @@
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:memories/core/theme/app_colors.dart';
+import 'package:memories/core/widgets/empty_state.dart';
+import 'package:memories/core/widgets/grouped_media_slivers.dart';
+import 'package:memories/core/widgets/quick_preview_sheet.dart';
+import 'package:memories/features/favorites/data/favorites_repository.dart';
+import 'package:memories/features/favorites/presentation/favorites_controller.dart';
+import 'package:memories/features/gallery/data/gallery_repository.dart';
+import 'package:memories/features/gallery/domain/date_section.dart';
+import 'package:photo_manager/photo_manager.dart';
+
+class AlbumDetailPage extends ConsumerStatefulWidget {
+  const AlbumDetailPage({super.key, required this.album});
+
+  final AssetPathEntity album;
+
+  @override
+  ConsumerState<AlbumDetailPage> createState() => _AlbumDetailPageState();
+}
+
+class _AlbumDetailPageState extends ConsumerState<AlbumDetailPage> {
+  final List<AssetEntity> _items = [];
+  bool _isLoading = true;
+  bool _isLoadingMore = false;
+  bool _hasMore = true;
+  int _page = 0;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadInitial();
+  }
+
+  Future<void> _loadInitial() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+    try {
+      final fetched = await ref
+          .read(galleryRepositoryProvider)
+          .fetchPage(widget.album, page: 0);
+      if (!mounted) return;
+      setState(() {
+        _items
+          ..clear()
+          ..addAll(fetched);
+        _page = 0;
+        _hasMore = fetched.length == GalleryRepository.defaultPageSize;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _error = '$e';
+      });
+    }
+  }
+
+  Future<void> _loadMore() async {
+    if (_isLoading || _isLoadingMore || !_hasMore) return;
+    setState(() => _isLoadingMore = true);
+    final nextPage = _page + 1;
+    try {
+      final fetched = await ref
+          .read(galleryRepositoryProvider)
+          .fetchPage(widget.album, page: nextPage);
+      if (!mounted) return;
+      final existingIds = _items.map((e) => e.id).toSet();
+      final uniqueNew = fetched.where((e) => !existingIds.contains(e.id));
+      setState(() {
+        _items.addAll(uniqueNew);
+        _page = nextPage;
+        _hasMore = fetched.length == GalleryRepository.defaultPageSize;
+        _isLoadingMore = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isLoadingMore = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final favoriteIds = ref.watch(favoriteIdsProvider).value ?? const <String>{};
+    final sections = groupByDay(_items, (e) => e.createDateTime);
+
+    return Scaffold(
+      backgroundColor: p.bg,
+      appBar: AppBar(
+        backgroundColor: p.bg,
+        leading: CupertinoButton(
+          padding: EdgeInsets.zero,
+          onPressed: () => Navigator.of(context).pop(),
+          child: Icon(
+            CupertinoIcons.chevron_back,
+            color: p.textPrimary,
+            size: 24,
+          ),
+        ),
+        title: Text(widget.album.name),
+      ),
+      body: NotificationListener<ScrollNotification>(
+        onNotification: (notification) {
+          if (notification.metrics.extentAfter < 900) {
+            _loadMore();
+          }
+          return false;
+        },
+        child: CustomScrollView(
+          physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          ),
+          slivers: [
+            CupertinoSliverRefreshControl(onRefresh: _loadInitial),
+            if (_isLoading && _items.isEmpty)
+              const SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(child: CupertinoActivityIndicator()),
+              )
+            else if (_error != null && _items.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: EmptyState(
+                  icon: CupertinoIcons.rectangle_stack,
+                  title: 'No se pudo cargar el álbum',
+                  subtitle: _error!,
+                ),
+              )
+            else if (_items.isEmpty)
+              const SliverFillRemaining(
+                hasScrollBody: false,
+                child: EmptyState(
+                  icon: CupertinoIcons.rectangle_stack,
+                  title: 'Álbum vacío',
+                  subtitle: 'No hay elementos en esta carpeta.',
+                ),
+              )
+            else
+              ...buildDateGroupedSlivers(
+                context: context,
+                sections: sections,
+                favoriteIds: favoriteIds,
+                isLoadingMore: _isLoadingMore,
+                bottomPadding: 32,
+                onTapAsset: (asset) => openQuickPreview(context, asset),
+                onLongPressAsset: (asset) {
+                  HapticFeedback.lightImpact();
+                  ref
+                      .read(favoritesRepositoryProvider)
+                      .toggleFavorite(asset.id);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

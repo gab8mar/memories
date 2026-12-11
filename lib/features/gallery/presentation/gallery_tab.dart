@@ -1,0 +1,137 @@
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:memories/core/theme/app_colors.dart';
+import 'package:memories/core/widgets/empty_state.dart';
+import 'package:memories/core/widgets/grouped_media_slivers.dart';
+import 'package:memories/core/widgets/large_title_header.dart';
+import 'package:memories/core/widgets/quick_preview_sheet.dart';
+import 'package:memories/features/favorites/data/favorites_repository.dart';
+import 'package:memories/features/favorites/presentation/favorites_controller.dart';
+import 'package:memories/features/gallery/domain/date_section.dart';
+import 'package:memories/features/gallery/presentation/gallery_controller.dart';
+import 'package:photo_manager/photo_manager.dart';
+
+class GalleryTab extends ConsumerStatefulWidget {
+  const GalleryTab({
+    super.key,
+    required this.onOpenSettings,
+    this.enableMediaChangeNotify = true,
+  });
+
+  final VoidCallback onOpenSettings;
+  final bool enableMediaChangeNotify;
+
+  @override
+  ConsumerState<GalleryTab> createState() => _GalleryTabState();
+}
+
+class _GalleryTabState extends ConsumerState<GalleryTab> {
+  void _onMediaChanged(MethodCall _) {
+    if (!mounted) return;
+    ref.read(galleryControllerProvider.notifier).refresh();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.enableMediaChangeNotify) {
+      PhotoManager.addChangeCallback(_onMediaChanged);
+      PhotoManager.startChangeNotify();
+    }
+  }
+
+  @override
+  void dispose() {
+    if (widget.enableMediaChangeNotify) {
+      PhotoManager.removeChangeCallback(_onMediaChanged);
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final state = ref.watch(galleryControllerProvider);
+    final favoriteIds = ref.watch(favoriteIdsProvider).value ?? const <String>{};
+    final sections = groupByDay(state.items, (e) => e.createDateTime);
+
+    return NotificationListener<ScrollNotification>(
+      onNotification: (notification) {
+        if (notification.metrics.extentAfter < 900) {
+          ref.read(galleryControllerProvider.notifier).loadMore();
+        }
+        return false;
+      },
+      child: CustomScrollView(
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
+        slivers: [
+          LargeTitleHeader(
+            title: 'Fotos',
+            trailing: IconButton(
+              tooltip: 'Ajustes',
+              onPressed: widget.onOpenSettings,
+              icon: Icon(
+                CupertinoIcons.gear,
+                color: p.textSecondary,
+                size: 22,
+              ),
+            ),
+          ),
+          CupertinoSliverRefreshControl(
+            onRefresh: () =>
+                ref.read(galleryControllerProvider.notifier).refresh(),
+          ),
+          if (state.isLoading && state.items.isEmpty)
+            const SliverFillRemaining(
+              hasScrollBody: false,
+              child: Padding(
+                padding: EdgeInsets.only(bottom: 92),
+                child: Center(child: CupertinoActivityIndicator()),
+              ),
+            )
+          else if (state.error != null && state.items.isEmpty)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 92),
+                child: EmptyState(
+                  icon: CupertinoIcons.photo_on_rectangle,
+                  title: 'No se pudieron cargar las fotos',
+                  subtitle: state.error!,
+                ),
+              ),
+            )
+          else if (state.items.isEmpty)
+            const SliverFillRemaining(
+              hasScrollBody: false,
+              child: Padding(
+                padding: EdgeInsets.only(bottom: 92),
+                child: EmptyState(
+                  icon: CupertinoIcons.photo_on_rectangle,
+                  title: 'Sin fotos ni videos',
+                  subtitle:
+                      'Las fotos y videos de tu dispositivo aparecerán aquí.',
+                ),
+              ),
+            )
+          else
+            ...buildDateGroupedSlivers(
+              context: context,
+              sections: sections,
+              favoriteIds: favoriteIds,
+              isLoadingMore: state.isLoadingMore,
+              onTapAsset: (asset) => openQuickPreview(context, asset),
+              onLongPressAsset: (asset) {
+                HapticFeedback.lightImpact();
+                ref.read(favoritesRepositoryProvider).toggleFavorite(asset.id);
+              },
+            ),
+        ],
+      ),
+    );
+  }
+}
