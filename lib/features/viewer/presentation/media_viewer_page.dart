@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:memories/core/utils/date_formatters.dart';
 import 'package:memories/core/widgets/asset_thumbnail_provider.dart';
 import 'package:memories/core/widgets/memories_dialog.dart';
+import 'package:memories/features/editor/presentation/photo_editor_page.dart';
 import 'package:memories/features/favorites/data/favorites_repository.dart';
 import 'package:memories/features/favorites/presentation/favorites_controller.dart';
 import 'package:memories/features/viewer/presentation/exif_info_sheet.dart';
@@ -235,21 +236,18 @@ class _MediaViewerPageState extends ConsumerState<MediaViewerPage> {
                               icon: CupertinoIcons.slider_horizontal_3,
                               label: 'Editar',
                               enabled: isImage,
-                              onTap: () {
-                                showMemoriesDialog<void>(
-                                  context: context,
-                                  title: 'Editor fotográfico',
-                                  message:
-                                      'El editor GLSL + Rust se conectará en el siguiente paso.',
-                                  actions: [
-                                    MemoriesDialogAction(
-                                      label: 'Aceptar',
-                                      isPrimary: true,
-                                      onPressed: () =>
-                                          Navigator.of(context).pop(),
-                                    ),
-                                  ],
+                              onTap: () async {
+                                final navigator = Navigator.of(context);
+                                final saved = await navigator.push<bool>(
+                                  CupertinoPageRoute<bool>(
+                                    builder: (_) =>
+                                        PhotoEditorPage(asset: asset),
+                                  ),
                                 );
+                                if (saved == true && mounted) {
+                                  widget.onMediaMutated?.call();
+                                  navigator.pop();
+                                }
                               },
                             ),
                             _ViewerAction(
