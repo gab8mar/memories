@@ -10,6 +10,7 @@ import 'package:memories/core/widgets/memories_dialog.dart';
 import 'package:memories/features/editor/presentation/photo_editor_page.dart';
 import 'package:memories/features/favorites/data/favorites_repository.dart';
 import 'package:memories/features/favorites/presentation/favorites_controller.dart';
+import 'package:memories/features/trash/data/trash_repository.dart';
 import 'package:memories/features/viewer/presentation/exif_info_sheet.dart';
 import 'package:memories/features/viewer/presentation/video_player_view.dart';
 import 'package:photo_manager/photo_manager.dart';
@@ -261,15 +262,37 @@ class _MediaViewerPageState extends ConsumerState<MediaViewerPage> {
                               onTap: () {
                                 showMemoriesDialog<void>(
                                   context: context,
-                                  title: 'Papelera',
+                                  title: 'Mover a la papelera',
                                   message:
-                                      'El envío a la papelera de 30 días se conectará en el siguiente paso.',
+                                      'Podrás restaurar este elemento durante 30 días desde Ajustes → Papelera.',
                                   actions: [
                                     MemoriesDialogAction(
-                                      label: 'Aceptar',
-                                      isPrimary: true,
+                                      label: 'Cancelar',
                                       onPressed: () =>
                                           Navigator.of(context).pop(),
+                                    ),
+                                    MemoriesDialogAction(
+                                      label: 'Mover a la papelera',
+                                      isPrimary: true,
+                                      onPressed: () async {
+                                        final navigator = Navigator.of(context);
+                                        navigator.pop();
+                                        final moved = await ref
+                                            .read(trashRepositoryProvider)
+                                            .moveToTrash(asset);
+                                        if (!mounted || !moved) return;
+                                        widget.onMediaMutated?.call();
+                                        setState(() {
+                                          _assets.removeAt(_currentIndex);
+                                          if (_currentIndex >= _assets.length &&
+                                              _assets.isNotEmpty) {
+                                            _currentIndex = _assets.length - 1;
+                                          }
+                                        });
+                                        if (_assets.isEmpty) {
+                                          navigator.pop();
+                                        }
+                                      },
                                     ),
                                   ],
                                 );

@@ -11,10 +11,11 @@ List<Widget> buildDateGroupedSlivers({
   required bool isLoadingMore,
   required void Function(AssetEntity asset) onTapAsset,
   required void Function(AssetEntity asset) onLongPressAsset,
+  int columns = 3,
   double bottomPadding = 108,
 }) {
   final p = AppPalette.of(context);
-  final thumbPx = computeCellThumbPx(context);
+  final thumbPx = computeCellThumbPx(context, columns: columns);
 
   return [
     for (final section in sections)
@@ -49,8 +50,8 @@ List<Widget> buildDateGroupedSlivers({
             ),
           ),
           SliverGrid(
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 3,
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
               crossAxisSpacing: 2,
               mainAxisSpacing: 2,
             ),

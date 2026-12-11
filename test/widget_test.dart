@@ -2,11 +2,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:memories/core/theme/app_theme.dart';
+import 'package:memories/core/theme/theme_mode_controller.dart';
 import 'package:memories/features/albums/domain/album_summary.dart';
 import 'package:memories/features/albums/presentation/albums_controller.dart';
 import 'package:memories/features/favorites/presentation/favorites_controller.dart';
 import 'package:memories/features/gallery/presentation/gallery_controller.dart';
 import 'package:memories/features/home/presentation/home_shell.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeGalleryController extends GalleryController {
   @override
@@ -22,9 +24,13 @@ void main() {
   testWidgets('HomeShell renders Fotos, Álbumes and Favoritos tabs', (
     WidgetTester tester,
   ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
           galleryControllerProvider.overrideWith(_FakeGalleryController.new),
           albumsProvider.overrideWith(_FakeAlbumsController.new),
           favoriteIdsProvider.overrideWith(

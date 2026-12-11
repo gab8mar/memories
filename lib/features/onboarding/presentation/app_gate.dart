@@ -1,17 +1,21 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:memories/core/theme/app_colors.dart';
 import 'package:memories/features/home/presentation/home_shell.dart';
 import 'package:memories/features/onboarding/presentation/welcome_page.dart';
+import 'package:memories/features/trash/data/trash_repository.dart';
 import 'package:photo_manager/photo_manager.dart';
 
-class AppGate extends StatefulWidget {
+class AppGate extends ConsumerStatefulWidget {
   const AppGate({super.key});
 
   @override
-  State<AppGate> createState() => _AppGateState();
+  ConsumerState<AppGate> createState() => _AppGateState();
 }
 
-class _AppGateState extends State<AppGate> with WidgetsBindingObserver {
+class _AppGateState extends ConsumerState<AppGate> with WidgetsBindingObserver {
   bool? _hasAccess;
 
   @override
@@ -19,6 +23,7 @@ class _AppGateState extends State<AppGate> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _checkPermission();
+    unawaited(ref.read(trashRepositoryProvider).purgeExpired());
   }
 
   @override
