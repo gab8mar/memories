@@ -6,7 +6,7 @@ import 'package:memories/core/theme/app_colors.dart';
 import 'package:memories/core/widgets/empty_state.dart';
 import 'package:memories/core/widgets/grouped_media_slivers.dart';
 import 'package:memories/core/widgets/large_title_header.dart';
-import 'package:memories/core/widgets/quick_preview_sheet.dart';
+import 'package:memories/features/viewer/presentation/media_viewer_page.dart';
 import 'package:memories/features/favorites/data/favorites_repository.dart';
 import 'package:memories/features/favorites/presentation/favorites_controller.dart';
 import 'package:memories/features/gallery/domain/date_section.dart';
@@ -124,7 +124,17 @@ class _GalleryTabState extends ConsumerState<GalleryTab> {
               sections: sections,
               favoriteIds: favoriteIds,
               isLoadingMore: state.isLoadingMore,
-              onTapAsset: (asset) => openQuickPreview(context, asset),
+              onTapAsset: (asset) {
+                final flat = sections.expand((s) => s.items).toList();
+                final idx = flat.indexWhere((e) => e.id == asset.id);
+                openMediaViewer(
+                  context,
+                  assets: flat,
+                  initialIndex: idx < 0 ? 0 : idx,
+                  onMediaMutated: () =>
+                      ref.read(galleryControllerProvider.notifier).refresh(),
+                );
+              },
               onLongPressAsset: (asset) {
                 HapticFeedback.lightImpact();
                 ref.read(favoritesRepositoryProvider).toggleFavorite(asset.id);

@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:memories/core/theme/app_colors.dart';
 import 'package:memories/core/widgets/empty_state.dart';
 import 'package:memories/core/widgets/grouped_media_slivers.dart';
-import 'package:memories/core/widgets/quick_preview_sheet.dart';
+import 'package:memories/features/viewer/presentation/media_viewer_page.dart';
 import 'package:memories/features/favorites/data/favorites_repository.dart';
 import 'package:memories/features/favorites/presentation/favorites_controller.dart';
 import 'package:memories/features/gallery/data/gallery_repository.dart';
@@ -149,7 +149,16 @@ class _AlbumDetailPageState extends ConsumerState<AlbumDetailPage> {
                 favoriteIds: favoriteIds,
                 isLoadingMore: _isLoadingMore,
                 bottomPadding: 32,
-                onTapAsset: (asset) => openQuickPreview(context, asset),
+                onTapAsset: (asset) {
+                  final flat = sections.expand((s) => s.items).toList();
+                  final idx = flat.indexWhere((e) => e.id == asset.id);
+                  openMediaViewer(
+                    context,
+                    assets: flat,
+                    initialIndex: idx < 0 ? 0 : idx,
+                    onMediaMutated: _loadInitial,
+                  );
+                },
                 onLongPressAsset: (asset) {
                   HapticFeedback.lightImpact();
                   ref
