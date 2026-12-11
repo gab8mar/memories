@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:memories/core/theme/app_colors.dart';
+import 'package:memories/core/widgets/app_background.dart';
 import 'package:memories/core/widgets/empty_state.dart';
 import 'package:memories/core/widgets/grouped_media_slivers.dart';
 import 'package:memories/features/viewer/presentation/media_viewer_page.dart';
@@ -93,83 +94,85 @@ class _AlbumDetailPageState extends ConsumerState<AlbumDetailPage> {
     final columns = ref.watch(gridColumnsProvider);
     final sections = groupByDay(_items, (e) => e.createDateTime);
 
-    return Scaffold(
-      backgroundColor: p.bg,
-      appBar: AppBar(
-        backgroundColor: p.bg,
-        leading: CupertinoButton(
-          padding: EdgeInsets.zero,
-          onPressed: () => Navigator.of(context).pop(),
-          child: Icon(
-            CupertinoIcons.chevron_back,
-            color: p.textPrimary,
-            size: 24,
+    return AppBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          leading: CupertinoButton(
+            padding: EdgeInsets.zero,
+            onPressed: () => Navigator.of(context).pop(),
+            child: Icon(
+              CupertinoIcons.chevron_back,
+              color: p.textPrimary,
+              size: 24,
+            ),
           ),
+          title: Text(widget.album.name),
         ),
-        title: Text(widget.album.name),
-      ),
-      body: NotificationListener<ScrollNotification>(
-        onNotification: (notification) {
-          if (notification.metrics.extentAfter < 900) {
-            _loadMore();
-          }
-          return false;
-        },
-        child: CustomScrollView(
-          physics: const BouncingScrollPhysics(
-            parent: AlwaysScrollableScrollPhysics(),
+        body: NotificationListener<ScrollNotification>(
+          onNotification: (notification) {
+            if (notification.metrics.extentAfter < 900) {
+              _loadMore();
+            }
+            return false;
+          },
+          child: CustomScrollView(
+            physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            ),
+            slivers: [
+              CupertinoSliverRefreshControl(onRefresh: _loadInitial),
+              if (_isLoading && _items.isEmpty)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(child: CupertinoActivityIndicator()),
+                )
+              else if (_error != null && _items.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: EmptyState(
+                    icon: CupertinoIcons.rectangle_stack,
+                    title: 'No se pudo cargar el álbum',
+                    subtitle: _error!,
+                  ),
+                )
+              else if (_items.isEmpty)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: EmptyState(
+                    icon: CupertinoIcons.rectangle_stack,
+                    title: 'Álbum vacío',
+                    subtitle: 'No hay elementos en esta carpeta.',
+                  ),
+                )
+              else
+                ...buildDateGroupedSlivers(
+                  context: context,
+                  sections: sections,
+                  favoriteIds: favoriteIds,
+                  isLoadingMore: _isLoadingMore,
+                  columns: columns,
+                  bottomPadding: 32,
+                  onTapAsset: (asset) {
+                    final flat = sections.expand((s) => s.items).toList();
+                    final idx = flat.indexWhere((e) => e.id == asset.id);
+                    openMediaViewer(
+                      context,
+                      assets: flat,
+                      initialIndex: idx < 0 ? 0 : idx,
+                      onMediaMutated: _loadInitial,
+                    );
+                  },
+                  onLongPressAsset: (asset) {
+                    HapticFeedback.lightImpact();
+                    ref
+                        .read(favoritesRepositoryProvider)
+                        .toggleFavorite(asset.id);
+                  },
+                ),
+            ],
           ),
-          slivers: [
-            CupertinoSliverRefreshControl(onRefresh: _loadInitial),
-            if (_isLoading && _items.isEmpty)
-              const SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(child: CupertinoActivityIndicator()),
-              )
-            else if (_error != null && _items.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: EmptyState(
-                  icon: CupertinoIcons.rectangle_stack,
-                  title: 'No se pudo cargar el álbum',
-                  subtitle: _error!,
-                ),
-              )
-            else if (_items.isEmpty)
-              const SliverFillRemaining(
-                hasScrollBody: false,
-                child: EmptyState(
-                  icon: CupertinoIcons.rectangle_stack,
-                  title: 'Álbum vacío',
-                  subtitle: 'No hay elementos en esta carpeta.',
-                ),
-              )
-            else
-              ...buildDateGroupedSlivers(
-                context: context,
-                sections: sections,
-                favoriteIds: favoriteIds,
-                isLoadingMore: _isLoadingMore,
-                columns: columns,
-                bottomPadding: 32,
-                onTapAsset: (asset) {
-                  final flat = sections.expand((s) => s.items).toList();
-                  final idx = flat.indexWhere((e) => e.id == asset.id);
-                  openMediaViewer(
-                    context,
-                    assets: flat,
-                    initialIndex: idx < 0 ? 0 : idx,
-                    onMediaMutated: _loadInitial,
-                  );
-                },
-                onLongPressAsset: (asset) {
-                  HapticFeedback.lightImpact();
-                  ref
-                      .read(favoritesRepositoryProvider)
-                      .toggleFavorite(asset.id);
-                },
-              ),
-          ],
         ),
       ),
     );
