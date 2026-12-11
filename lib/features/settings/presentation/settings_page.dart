@@ -4,10 +4,13 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:memories/core/constants/app_constants.dart';
+import 'package:memories/core/theme/app_appearance.dart';
 import 'package:memories/core/theme/app_colors.dart';
 import 'package:memories/core/theme/theme_mode_controller.dart';
+import 'package:memories/core/widgets/app_background.dart';
 import 'package:memories/core/widgets/memories_dialog.dart';
 import 'package:memories/features/settings/domain/update_info.dart';
+import 'package:memories/features/settings/presentation/background_photo_picker_page.dart';
 import 'package:memories/features/settings/presentation/grid_columns_controller.dart';
 import 'package:memories/features/settings/presentation/update_controller.dart';
 import 'package:memories/features/trash/presentation/trash_controller.dart';
@@ -217,11 +220,22 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     );
   }
 
+  Future<void> _pickBackgroundPhoto() async {
+    final path = await Navigator.of(context).push<String>(
+      CupertinoPageRoute<String>(
+        builder: (_) => const BackgroundPhotoPickerPage(),
+      ),
+    );
+    if (path != null && mounted) {
+      await ref.read(appAppearanceProvider.notifier).setPhotoPath(path);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen<UpdateState>(updateControllerProvider, _handleUpdateState);
     final p = AppPalette.of(context);
-    final themeMode = ref.watch(themeModeProvider);
+    final appearance = ref.watch(appAppearanceProvider);
     final columns = ref.watch(gridColumnsProvider);
     final trashCount = ref.watch(trashItemsProvider).value?.length ?? 0;
     final updateState = ref.watch(updateControllerProvider);
@@ -230,95 +244,159 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         updateState.status == UpdateStatus.readyToInstall &&
         updateState.downloadedApkPath != null;
 
-    return Scaffold(
-      backgroundColor: p.bg,
-      appBar: AppBar(
-        backgroundColor: p.bg,
-        leading: CupertinoButton(
-          padding: EdgeInsets.zero,
-          onPressed: () => Navigator.of(context).pop(),
-          child: Icon(
-            CupertinoIcons.chevron_back,
-            color: p.textPrimary,
-            size: 24,
+    return AppBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          leading: CupertinoButton(
+            padding: EdgeInsets.zero,
+            onPressed: () => Navigator.of(context).pop(),
+            child: Icon(
+              CupertinoIcons.chevron_back,
+              color: p.textPrimary,
+              size: 24,
+            ),
           ),
+          title: const Text('Ajustes'),
         ),
-        title: const Text('Ajustes'),
-      ),
-      body: ListView(
-        physics: const BouncingScrollPhysics(
-          parent: AlwaysScrollableScrollPhysics(),
-        ),
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-        children: [
-          _SectionLabel(title: 'APARIENCIA', palette: p),
-          _GroupedCard(
-            palette: p,
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Tema',
-                      style: TextStyle(
-                        color: p.textPrimary,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w500,
+        body: ListView(
+          physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          ),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+          children: [
+            _SectionLabel(title: 'APARIENCIA', palette: p),
+            _GroupedCard(
+              palette: p,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Tema',
+                        style: TextStyle(
+                          color: p.textPrimary,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      width: double.infinity,
-                      child: CupertinoSlidingSegmentedControl<ThemeMode>(
-                        groupValue: themeMode,
-                        backgroundColor: p.surface,
-                        thumbColor: p.hairline,
-                        onValueChanged: (mode) {
-                          if (mode != null) {
-                            ref
-                                .read(themeModeProvider.notifier)
-                                .setThemeMode(mode);
-                          }
-                        },
-                        children: {
-                          ThemeMode.dark: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 7),
-                            child: Text(
-                              'Oscuro',
-                              style: TextStyle(
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: CupertinoSlidingSegmentedControl<AppThemeChoice>(
+                          groupValue: appearance.choice,
+                          backgroundColor: p.surface,
+                          thumbColor: p.hairline,
+                          onValueChanged: (choice) {
+                            if (choice != null) {
+                              ref
+                                  .read(appAppearanceProvider.notifier)
+                                  .setChoice(choice);
+                            }
+                          },
+                          children: {
+                            AppThemeChoice.dark: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: Icon(
+                                CupertinoIcons.moon_fill,
+                                size: 18,
                                 color: p.textPrimary,
-                                fontSize: 13,
                               ),
                             ),
-                          ),
-                          ThemeMode.light: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 7),
-                            child: Text(
-                              'Claro',
-                              style: TextStyle(
+                            AppThemeChoice.light: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: Icon(
+                                CupertinoIcons.sun_max_fill,
+                                size: 18,
                                 color: p.textPrimary,
-                                fontSize: 13,
                               ),
                             ),
-                          ),
-                          ThemeMode.system: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 7),
-                            child: Text(
-                              'Sistema',
-                              style: TextStyle(
+                            AppThemeChoice.custom: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: Icon(
+                                Icons.palette_rounded,
+                                size: 18,
                                 color: p.textPrimary,
-                                fontSize: 13,
                               ),
                             ),
-                          ),
-                        },
+                          },
+                        ),
                       ),
-                    ),
-                  ],
+                      if (appearance.choice == AppThemeChoice.custom) ...[
+                        const SizedBox(height: 14),
+                        Text(
+                          'Fondo de la app',
+                          style: TextStyle(
+                            color: p.textSecondary,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        SizedBox(
+                          width: double.infinity,
+                          child: CupertinoSlidingSegmentedControl<
+                            CustomBackgroundType
+                          >(
+                            groupValue: appearance.backgroundType,
+                            backgroundColor: p.surface,
+                            thumbColor: p.hairline,
+                            onValueChanged: (type) {
+                              if (type != null) {
+                                ref
+                                    .read(appAppearanceProvider.notifier)
+                                    .setBackgroundType(type);
+                              }
+                            },
+                            children: {
+                              CustomBackgroundType.solid: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 7,
+                                ),
+                                child: Text(
+                                  'Sólido',
+                                  style: TextStyle(
+                                    color: p.textPrimary,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ),
+                              CustomBackgroundType.gradient: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 7,
+                                ),
+                                child: Text(
+                                  'Degradado',
+                                  style: TextStyle(
+                                    color: p.textPrimary,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ),
+                              CustomBackgroundType.photo: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 7,
+                                ),
+                                child: Text(
+                                  'Foto',
+                                  style: TextStyle(
+                                    color: p.textPrimary,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ),
+                            },
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        _buildCustomBackgroundPicker(p, appearance),
+                      ],
+                    ],
+                  ),
                 ),
-              ),
               Padding(
                 padding: const EdgeInsets.all(14),
                 child: Column(
@@ -472,7 +550,144 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           ),
         ],
       ),
+      ),
     );
+  }
+
+  Widget _buildCustomBackgroundPicker(
+    AppPalette p,
+    AppAppearanceState appearance,
+  ) {
+    switch (appearance.backgroundType) {
+      case CustomBackgroundType.solid:
+        return Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            for (final color in kSolidBackgroundPresets)
+              GestureDetector(
+                onTap: () => ref
+                    .read(appAppearanceProvider.notifier)
+                    .setSolidColor(color.toARGB32()),
+                child: Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: appearance.solidColorValue == color.toARGB32()
+                          ? p.textPrimary
+                          : p.hairline,
+                      width: appearance.solidColorValue == color.toARGB32()
+                          ? 2.2
+                          : 0.8,
+                    ),
+                  ),
+                  child: appearance.solidColorValue == color.toARGB32()
+                      ? Icon(
+                          CupertinoIcons.checkmark,
+                          size: 18,
+                          color: color.computeLuminance() < 0.42
+                              ? const Color(0xFFFFFFFF)
+                              : const Color(0xFF000000),
+                        )
+                      : null,
+                ),
+              ),
+          ],
+        );
+      case CustomBackgroundType.gradient:
+        return Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            for (final preset in kGradientBackgroundPresets)
+              GestureDetector(
+                onTap: () => ref
+                    .read(appAppearanceProvider.notifier)
+                    .setGradient(preset.id),
+                child: Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: preset.colors,
+                    ),
+                    border: Border.all(
+                      color: appearance.gradientId == preset.id
+                          ? p.textPrimary
+                          : p.hairline,
+                      width: appearance.gradientId == preset.id ? 2.2 : 0.8,
+                    ),
+                  ),
+                  child: appearance.gradientId == preset.id
+                      ? Icon(
+                          CupertinoIcons.checkmark,
+                          size: 18,
+                          color: preset.isDark
+                              ? const Color(0xFFFFFFFF)
+                              : const Color(0xFF000000),
+                        )
+                      : null,
+                ),
+              ),
+          ],
+        );
+      case CustomBackgroundType.photo:
+        final photoPath = appearance.photoPath;
+        final hasPhoto = photoPath != null && File(photoPath).existsSync();
+        return Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: p.surface,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: p.hairline, width: 0.5),
+                ),
+                child: hasPhoto
+                    ? Image.file(
+                        File(photoPath),
+                        fit: BoxFit.cover,
+                        cacheWidth: 160,
+                      )
+                    : Icon(
+                        CupertinoIcons.photo,
+                        size: 22,
+                        color: p.textSecondary,
+                      ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: CupertinoButton(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                color: p.surface,
+                borderRadius: BorderRadius.circular(12),
+                onPressed: _pickBackgroundPhoto,
+                child: Text(
+                  hasPhoto ? 'Cambiar foto de fondo' : 'Elegir foto de la galería',
+                  style: TextStyle(
+                    color: p.textPrimary,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+    }
   }
 }
 
