@@ -1,0 +1,117 @@
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:memories/core/theme/app_colors.dart';
+import 'package:memories/core/widgets/empty_state.dart';
+import 'package:memories/core/widgets/large_title_header.dart';
+import 'package:memories/core/widgets/media_grid_tile.dart';
+import 'package:memories/core/widgets/quick_preview_sheet.dart';
+import 'package:memories/features/favorites/data/favorites_repository.dart';
+import 'package:memories/features/favorites/presentation/favorites_controller.dart';
+
+class FavoritesTab extends ConsumerWidget {
+  const FavoritesTab({super.key, required this.onOpenSettings});
+
+  final VoidCallback onOpenSettings;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = AppPalette.of(context);
+    final assetsAsync = ref.watch(favoriteAssetsProvider);
+    final thumbPx = computeCellThumbPx(context);
+
+    return CustomScrollView(
+      physics: const BouncingScrollPhysics(
+        parent: AlwaysScrollableScrollPhysics(),
+      ),
+      slivers: [
+        LargeTitleHeader(
+          title: 'Favoritos',
+          trailing: IconButton(
+            tooltip: 'Ajustes',
+            onPressed: onOpenSettings,
+            icon: Icon(
+              CupertinoIcons.gear,
+              color: p.textSecondary,
+              size: 22,
+            ),
+          ),
+        ),
+        ...assetsAsync.when(
+          loading: () => [
+            const SliverFillRemaining(
+              hasScrollBody: false,
+              child: Padding(
+                padding: EdgeInsets.only(bottom: 92),
+                child: Center(child: CupertinoActivityIndicator()),
+              ),
+            ),
+          ],
+          error: (error, _) => [
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 92),
+                child: EmptyState(
+                  icon: CupertinoIcons.heart,
+                  title: 'No se pudieron cargar tus favoritos',
+                  subtitle: '$error',
+                ),
+              ),
+            ),
+          ],
+          data: (assets) {
+            if (assets.isEmpty) {
+              return [
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Padding(
+                    padding: EdgeInsets.only(bottom: 92),
+                    child: EmptyState(
+                      icon: CupertinoIcons.heart,
+                      title: 'Aún no tienes favoritos',
+                      subtitle:
+                          'Mantén pulsada una foto o toca el corazón para guardarla aquí.',
+                    ),
+                  ),
+                ),
+              ];
+            }
+            return [
+              SliverPadding(
+                padding: const EdgeInsets.only(bottom: 108),
+                sliver: SliverGrid(
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 3,
+                    crossAxisSpacing: 2,
+                    mainAxisSpacing: 2,
+                  ),
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) {
+                      final asset = assets[index];
+                      return MediaGridTile(
+                        key: ValueKey(asset.id),
+                        asset: asset,
+                        thumbPx: thumbPx,
+                        isFavorite: true,
+                        onTap: () => openQuickPreview(context, asset),
+                        onLongPress: () {
+                          HapticFeedback.lightImpact();
+                          ref
+                              .read(favoritesRepositoryProvider)
+                              .toggleFavorite(asset.id);
+                        },
+                      );
+                    },
+                    childCount: assets.length,
+                  ),
+                ),
+              ),
+            ];
+          },
+        ),
+      ],
+    );
+  }
+}
