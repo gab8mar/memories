@@ -13,10 +13,8 @@ class MemoriesApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final themeMode = ref.watch(themeModeProvider);
-    final isDark = themeMode == ThemeMode.dark ||
-        (themeMode == ThemeMode.system &&
-            MediaQuery.platformBrightnessOf(context) == Brightness.dark);
+    final appearance = ref.watch(appAppearanceProvider);
+    final isDark = appearance.isDark;
 
     final overlayStyle = SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
@@ -33,7 +31,7 @@ class MemoriesApp extends ConsumerWidget {
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
         darkTheme: AppTheme.dark,
-        themeMode: themeMode,
+        themeMode: appearance.themeMode,
         home: homeOverride ?? const AppGate(),
       ),
     );

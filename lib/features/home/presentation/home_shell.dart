@@ -1,6 +1,6 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:memories/core/theme/app_colors.dart';
+import 'package:memories/core/widgets/app_background.dart';
 import 'package:memories/core/widgets/glass_bottom_bar.dart';
 import 'package:memories/features/albums/presentation/albums_tab.dart';
 import 'package:memories/features/favorites/presentation/favorites_tab.dart';
@@ -50,25 +50,26 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
-    final p = AppPalette.of(context);
-    return Scaffold(
-      backgroundColor: p.bg,
-      extendBody: true,
-      body: IndexedStack(
-        index: _currentIndex,
-        children: [
-          GalleryTab(
-            onOpenSettings: _openSettings,
-            enableMediaChangeNotify: widget.enableMediaChangeNotify,
-          ),
-          AlbumsTab(onOpenSettings: _openSettings),
-          FavoritesTab(onOpenSettings: _openSettings),
-        ],
-      ),
-      bottomNavigationBar: GlassBottomBar(
-        currentIndex: _currentIndex,
-        items: _navItems,
-        onTap: (index) => setState(() => _currentIndex = index),
+    return AppBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        extendBody: true,
+        body: IndexedStack(
+          index: _currentIndex,
+          children: [
+            GalleryTab(
+              onOpenSettings: _openSettings,
+              enableMediaChangeNotify: widget.enableMediaChangeNotify,
+            ),
+            AlbumsTab(onOpenSettings: _openSettings),
+            FavoritesTab(onOpenSettings: _openSettings),
+          ],
+        ),
+        bottomNavigationBar: GlassBottomBar(
+          currentIndex: _currentIndex,
+          items: _navItems,
+          onTap: (index) => setState(() => _currentIndex = index),
+        ),
       ),
     );
   }
