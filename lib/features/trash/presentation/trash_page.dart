@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:memories/core/database/app_database.dart';
 import 'package:memories/core/theme/app_colors.dart';
+import 'package:memories/core/utils/error_messages.dart';
 import 'package:memories/core/widgets/app_background.dart';
 import 'package:memories/core/widgets/empty_state.dart';
 import 'package:memories/core/widgets/memories_dialog.dart';
@@ -27,14 +28,33 @@ class TrashPage extends ConsumerWidget {
           label: 'Cancelar',
           onPressed: () => Navigator.of(context).pop(),
         ),
-        MemoriesDialogAction(
-          label: 'Vaciar',
-          isPrimary: true,
-          onPressed: () async {
-            Navigator.of(context).pop();
-            await ref.read(trashRepositoryProvider).emptyTrash();
-          },
-        ),
+          MemoriesDialogAction(
+            label: 'Vaciar',
+            isPrimary: true,
+            onPressed: () async {
+              Navigator.of(context).pop();
+              try {
+                await ref.read(trashRepositoryProvider).emptyTrash();
+              } catch (e) {
+                if (!context.mounted) return;
+                await showMemoriesDialog<void>(
+                  context: context,
+                  title: 'No se pudo vaciar',
+                  message: friendlyErrorMessage(
+                    e,
+                    fallback: 'No se pudo vaciar la papelera.',
+                  ),
+                  actions: [
+                    MemoriesDialogAction(
+                      label: 'Aceptar',
+                      isPrimary: true,
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ],
+                );
+              }
+            },
+          ),
       ],
     );
   }
@@ -76,7 +96,10 @@ class TrashPage extends ConsumerWidget {
           error: (err, _) => EmptyState(
             icon: CupertinoIcons.trash,
             title: 'Error al cargar la papelera',
-            subtitle: '$err',
+            subtitle: friendlyErrorMessage(
+              err,
+              fallback: 'No se pudo abrir la papelera.',
+            ),
           ),
           data: (items) {
             if (items.isEmpty) {
@@ -183,11 +206,30 @@ class _TrashItemTile extends ConsumerWidget {
           CupertinoButton(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             onPressed: () async {
-              final restored =
-                  await ref.read(trashRepositoryProvider).restoreItem(item);
-              if (restored) {
-                ref.read(galleryControllerProvider.notifier).refresh();
-                ref.read(albumsProvider.notifier).refresh();
+              try {
+                final restored =
+                    await ref.read(trashRepositoryProvider).restoreItem(item);
+                if (restored) {
+                  ref.read(galleryControllerProvider.notifier).refresh();
+                  ref.read(albumsProvider.notifier).refresh();
+                }
+              } catch (e) {
+                if (!context.mounted) return;
+                await showMemoriesDialog<void>(
+                  context: context,
+                  title: 'No se pudo restaurar',
+                  message: friendlyErrorMessage(
+                    e,
+                    fallback: 'No se pudo restaurar este elemento.',
+                  ),
+                  actions: [
+                    MemoriesDialogAction(
+                      label: 'Aceptar',
+                      isPrimary: true,
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ],
+                );
               }
             },
             child: Text(
@@ -202,7 +244,26 @@ class _TrashItemTile extends ConsumerWidget {
           CupertinoButton(
             padding: const EdgeInsets.all(6),
             onPressed: () async {
-              await ref.read(trashRepositoryProvider).deletePermanently(item);
+              try {
+                await ref.read(trashRepositoryProvider).deletePermanently(item);
+              } catch (e) {
+                if (!context.mounted) return;
+                await showMemoriesDialog<void>(
+                  context: context,
+                  title: 'No se pudo eliminar',
+                  message: friendlyErrorMessage(
+                    e,
+                    fallback: 'No se pudo eliminar el archivo.',
+                  ),
+                  actions: [
+                    MemoriesDialogAction(
+                      label: 'Aceptar',
+                      isPrimary: true,
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ],
+                );
+              }
             },
             child: Icon(
               CupertinoIcons.trash,

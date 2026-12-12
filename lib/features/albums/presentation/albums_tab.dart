@@ -2,6 +2,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:memories/core/theme/app_colors.dart';
+import 'package:memories/core/utils/error_messages.dart';
 import 'package:memories/core/widgets/asset_thumbnail_provider.dart';
 import 'package:memories/core/widgets/empty_state.dart';
 import 'package:memories/core/widgets/large_title_header.dart';
@@ -59,7 +60,9 @@ class AlbumsTab extends ConsumerWidget {
                 child: EmptyState(
                   icon: CupertinoIcons.rectangle_stack,
                   title: 'No se pudieron cargar los álbumes',
-                  subtitle: '$error',
+                  subtitle: friendlyErrorMessage(error),
+                  actionLabel: 'Reintentar',
+                  onAction: () => ref.read(albumsProvider.notifier).refresh(),
                 ),
               ),
             ),
