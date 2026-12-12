@@ -14,3 +14,5 @@
 
 # Keep MainActivity and PhotoManager native hooks
 -keep class com.gab8mar.memories.MainActivity { *; }
+-keep class com.fluttercandies.photo_manager.** { *; }
+-dontwarn com.fluttercandies.photo_manager.**

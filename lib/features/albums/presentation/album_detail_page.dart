@@ -3,9 +3,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:memories/core/theme/app_colors.dart';
+import 'package:memories/core/utils/error_messages.dart';
 import 'package:memories/core/widgets/app_background.dart';
 import 'package:memories/core/widgets/empty_state.dart';
 import 'package:memories/core/widgets/grouped_media_slivers.dart';
+import 'package:memories/features/albums/presentation/albums_controller.dart';
+import 'package:memories/features/gallery/presentation/gallery_controller.dart';
 import 'package:memories/features/viewer/presentation/media_viewer_page.dart';
 import 'package:memories/features/favorites/data/favorites_repository.dart';
 import 'package:memories/features/favorites/presentation/favorites_controller.dart';
@@ -59,7 +62,10 @@ class _AlbumDetailPageState extends ConsumerState<AlbumDetailPage> {
       if (!mounted) return;
       setState(() {
         _isLoading = false;
-        _error = '$e';
+        _error = friendlyErrorMessage(
+          e,
+          fallback: 'No se pudo cargar este álbum.',
+        );
       });
     }
   }
@@ -135,6 +141,8 @@ class _AlbumDetailPageState extends ConsumerState<AlbumDetailPage> {
                     icon: CupertinoIcons.rectangle_stack,
                     title: 'No se pudo cargar el álbum',
                     subtitle: _error!,
+                    actionLabel: 'Reintentar',
+                    onAction: _loadInitial,
                   ),
                 )
               else if (_items.isEmpty)
@@ -161,7 +169,11 @@ class _AlbumDetailPageState extends ConsumerState<AlbumDetailPage> {
                       context,
                       assets: flat,
                       initialIndex: idx < 0 ? 0 : idx,
-                      onMediaMutated: _loadInitial,
+                      onMediaMutated: () {
+                        _loadInitial();
+                        ref.read(galleryControllerProvider.notifier).refresh();
+                        ref.read(albumsProvider.notifier).refresh();
+                      },
                     );
                   },
                   onLongPressAsset: (asset) {
