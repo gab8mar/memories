@@ -17,7 +17,15 @@ final favoriteAssetsProvider = FutureProvider<List<AssetEntity>>((ref) async {
   for (var i = 0; i < idList.length; i += batchSize) {
     final end = i + batchSize < idList.length ? i + batchSize : idList.length;
     final chunk = idList.sublist(i, end);
-    final results = await Future.wait(chunk.map(AssetEntity.fromId));
+    final results = await Future.wait(
+      chunk.map((id) async {
+        try {
+          return await AssetEntity.fromId(id);
+        } catch (_) {
+          return null;
+        }
+      }),
+    );
     for (final entity in results) {
       if (entity != null) {
         resolved.add(entity);

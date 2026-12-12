@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:memories/core/utils/date_formatters.dart';
+import 'package:memories/core/utils/error_messages.dart';
 import 'package:memories/core/widgets/asset_thumbnail_provider.dart';
 import 'package:memories/core/widgets/memories_dialog.dart';
 import 'package:memories/features/editor/presentation/photo_editor_page.dart';
@@ -54,6 +55,7 @@ class _MediaViewerPageState extends ConsumerState<MediaViewerPage> {
   late int _currentIndex;
   bool _chromeVisible = true;
   bool _isZoomed = false;
+  bool _isDeleting = false;
   double _dragOffsetY = 0;
 
   @override
@@ -97,6 +99,69 @@ class _MediaViewerPageState extends ConsumerState<MediaViewerPage> {
     final hh = dt.hour.toString().padLeft(2, '0');
     final mm = dt.minute.toString().padLeft(2, '0');
     return '${formatDayHeader(dt)} · $hh:$mm';
+  }
+
+  Future<void> _confirmAndDelete(AssetEntity asset) async {
+    if (_isDeleting) return;
+    await showMemoriesDialog<void>(
+      context: context,
+      title: 'Mover a la papelera',
+      message:
+          'Podrás restaurar este elemento durante 30 días desde Ajustes → Papelera.',
+      actions: [
+        MemoriesDialogAction(
+          label: 'Cancelar',
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        MemoriesDialogAction(
+          label: 'Mover a la papelera',
+          isPrimary: true,
+          onPressed: () {
+            Navigator.of(context).pop();
+            _executeDelete(asset);
+          },
+        ),
+      ],
+    );
+  }
+
+  Future<void> _executeDelete(AssetEntity asset) async {
+    if (_isDeleting) return;
+    setState(() => _isDeleting = true);
+    try {
+      final moved = await ref.read(trashRepositoryProvider).moveToTrash(asset);
+      if (!mounted) return;
+      setState(() => _isDeleting = false);
+      if (!moved) return;
+      widget.onMediaMutated?.call();
+      setState(() {
+        _assets.removeAt(_currentIndex);
+        if (_currentIndex >= _assets.length && _assets.isNotEmpty) {
+          _currentIndex = _assets.length - 1;
+        }
+      });
+      if (_assets.isEmpty) {
+        Navigator.of(context).pop();
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isDeleting = false);
+      await showMemoriesDialog<void>(
+        context: context,
+        title: 'No se pudo eliminar',
+        message: friendlyErrorMessage(
+          e,
+          fallback: 'No se pudo mover el archivo a la papelera.',
+        ),
+        actions: [
+          MemoriesDialogAction(
+            label: 'Aceptar',
+            isPrimary: true,
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+        ],
+      );
+    }
   }
 
   @override
@@ -259,44 +324,8 @@ class _MediaViewerPageState extends ConsumerState<MediaViewerPage> {
                             _ViewerAction(
                               icon: CupertinoIcons.trash,
                               label: 'Eliminar',
-                              onTap: () {
-                                showMemoriesDialog<void>(
-                                  context: context,
-                                  title: 'Mover a la papelera',
-                                  message:
-                                      'Podrás restaurar este elemento durante 30 días desde Ajustes → Papelera.',
-                                  actions: [
-                                    MemoriesDialogAction(
-                                      label: 'Cancelar',
-                                      onPressed: () =>
-                                          Navigator.of(context).pop(),
-                                    ),
-                                    MemoriesDialogAction(
-                                      label: 'Mover a la papelera',
-                                      isPrimary: true,
-                                      onPressed: () async {
-                                        final navigator = Navigator.of(context);
-                                        navigator.pop();
-                                        final moved = await ref
-                                            .read(trashRepositoryProvider)
-                                            .moveToTrash(asset);
-                                        if (!mounted || !moved) return;
-                                        widget.onMediaMutated?.call();
-                                        setState(() {
-                                          _assets.removeAt(_currentIndex);
-                                          if (_currentIndex >= _assets.length &&
-                                              _assets.isNotEmpty) {
-                                            _currentIndex = _assets.length - 1;
-                                          }
-                                        });
-                                        if (_assets.isEmpty) {
-                                          navigator.pop();
-                                        }
-                                      },
-                                    ),
-                                  ],
-                                );
-                              },
+                              enabled: !_isDeleting,
+                              onTap: () => _confirmAndDelete(asset),
                             ),
                           ],
                         ),

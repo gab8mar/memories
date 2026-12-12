@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:memories/core/utils/error_messages.dart';
 import 'package:memories/features/settings/data/update_repository.dart';
 import 'package:memories/features/settings/domain/update_info.dart';
 
@@ -80,7 +81,10 @@ class UpdateController extends Notifier<UpdateState> {
     } catch (e) {
       state = UpdateState(
         status: UpdateStatus.error,
-        errorMessage: 'No se pudo comprobar actualizaciones: $e',
+        errorMessage: friendlyErrorMessage(
+          e,
+          fallback: 'No se pudo comprobar actualizaciones.',
+        ),
       );
     }
   }
@@ -123,7 +127,10 @@ class UpdateController extends Notifier<UpdateState> {
       state = UpdateState(
         status: UpdateStatus.error,
         info: info,
-        errorMessage: 'Error al descargar la actualización: $e',
+        errorMessage: friendlyErrorMessage(
+          e,
+          fallback: 'Error al descargar la actualización.',
+        ),
       );
     } finally {
       if (identical(_cancelToken, token)) {
@@ -148,7 +155,10 @@ class UpdateController extends Notifier<UpdateState> {
     } catch (e) {
       state = state.copyWith(
         status: UpdateStatus.error,
-        errorMessage: 'No se pudo abrir el instalador: $e',
+        errorMessage: friendlyErrorMessage(
+          e,
+          fallback: 'No se pudo abrir el instalador.',
+        ),
       );
     }
   }

@@ -4,6 +4,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:memories/core/utils/error_messages.dart';
 import 'package:memories/core/widgets/memories_dialog.dart';
 import 'package:memories/features/editor/data/editor_export_service.dart';
 import 'package:memories/features/editor/domain/edit_state.dart';
@@ -69,7 +70,10 @@ class _PhotoEditorPageState extends ConsumerState<PhotoEditorPage> {
       if (!mounted) return;
       setState(() {
         _loadingFile = false;
-        _fileError = 'Error al abrir la imagen: $e';
+        _fileError = friendlyErrorMessage(
+          e,
+          fallback: 'No se pudo abrir la imagen.',
+        );
       });
     }
   }
@@ -159,7 +163,10 @@ class _PhotoEditorPageState extends ConsumerState<PhotoEditorPage> {
       showMemoriesDialog<void>(
         context: context,
         title: 'No se pudo guardar',
-        message: '$e',
+        message: friendlyErrorMessage(
+          e,
+          fallback: 'No se pudo guardar la imagen editada.',
+        ),
         actions: [
           MemoriesDialogAction(
             label: 'Aceptar',
