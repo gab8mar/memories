@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:memories/core/utils/error_messages.dart';
 import 'package:memories/features/editor/domain/edit_state.dart';
 
 class ShaderImagePreview extends StatefulWidget {
@@ -68,7 +69,12 @@ class _ShaderImagePreviewState extends State<ShaderImagePreview> {
       );
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = 'No se pudo cargar la imagen: $e');
+      setState(
+        () => _error = friendlyErrorMessage(
+          e,
+          fallback: 'No se pudo cargar la vista previa.',
+        ),
+      );
     }
   }
 

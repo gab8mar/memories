@@ -1,10 +1,13 @@
 package com.gab8mar.memories
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.exifinterface.media.ExifInterface
 import io.flutter.embedding.android.FlutterActivity
@@ -70,6 +73,32 @@ class MainActivity : FlutterActivity() {
                     } catch (e: Exception) {
                         result.error("INSTALL_ERROR", e.message, null)
                     }
+                }
+
+                "hasMediaPermission" -> {
+                    val granted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        val hasImages = ContextCompat.checkSelfPermission(
+                            this,
+                            Manifest.permission.READ_MEDIA_IMAGES,
+                        ) == PackageManager.PERMISSION_GRANTED
+                        val hasVideo = ContextCompat.checkSelfPermission(
+                            this,
+                            Manifest.permission.READ_MEDIA_VIDEO,
+                        ) == PackageManager.PERMISSION_GRANTED
+                        val hasSelected =
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                                ContextCompat.checkSelfPermission(
+                                    this,
+                                    Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+                                ) == PackageManager.PERMISSION_GRANTED
+                        hasImages || hasVideo || hasSelected
+                    } else {
+                        ContextCompat.checkSelfPermission(
+                            this,
+                            Manifest.permission.READ_EXTERNAL_STORAGE,
+                        ) == PackageManager.PERMISSION_GRANTED
+                    }
+                    result.success(granted)
                 }
 
                 else -> result.notImplemented()
@@ -144,6 +173,32 @@ class MainActivity : FlutterActivity() {
                     } catch (_: Exception) {
                         result.success(false)
                     }
+                }
+
+                "hasMediaPermission" -> {
+                    val granted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        val hasImages = ContextCompat.checkSelfPermission(
+                            this,
+                            Manifest.permission.READ_MEDIA_IMAGES,
+                        ) == PackageManager.PERMISSION_GRANTED
+                        val hasVideo = ContextCompat.checkSelfPermission(
+                            this,
+                            Manifest.permission.READ_MEDIA_VIDEO,
+                        ) == PackageManager.PERMISSION_GRANTED
+                        val hasSelected =
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                                ContextCompat.checkSelfPermission(
+                                    this,
+                                    Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+                                ) == PackageManager.PERMISSION_GRANTED
+                        hasImages || hasVideo || hasSelected
+                    } else {
+                        ContextCompat.checkSelfPermission(
+                            this,
+                            Manifest.permission.READ_EXTERNAL_STORAGE,
+                        ) == PackageManager.PERMISSION_GRANTED
+                    }
+                    result.success(granted)
                 }
 
                 else -> result.notImplemented()
