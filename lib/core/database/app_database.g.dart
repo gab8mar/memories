@@ -582,16 +582,481 @@ class TrashItemsCompanion extends UpdateCompanion<TrashItem> {
   }
 }
 
+class $MediaSearchIndexTable extends MediaSearchIndex
+    with TableInfo<$MediaSearchIndexTable, MediaSearchIndexData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $MediaSearchIndexTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _assetIdMeta = const VerificationMeta(
+    'assetId',
+  );
+  @override
+  late final GeneratedColumn<String> assetId = GeneratedColumn<String>(
+    'asset_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _ocrTextMeta = const VerificationMeta(
+    'ocrText',
+  );
+  @override
+  late final GeneratedColumn<String> ocrText = GeneratedColumn<String>(
+    'ocr_text',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _labelsMeta = const VerificationMeta('labels');
+  @override
+  late final GeneratedColumn<String> labels = GeneratedColumn<String>(
+    'labels',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _fileNameMeta = const VerificationMeta(
+    'fileName',
+  );
+  @override
+  late final GeneratedColumn<String> fileName = GeneratedColumn<String>(
+    'file_name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _albumNameMeta = const VerificationMeta(
+    'albumName',
+  );
+  @override
+  late final GeneratedColumn<String> albumName = GeneratedColumn<String>(
+    'album_name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _modifiedAtMeta = const VerificationMeta(
+    'modifiedAt',
+  );
+  @override
+  late final GeneratedColumn<int> modifiedAt = GeneratedColumn<int>(
+    'modified_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _indexedAtMeta = const VerificationMeta(
+    'indexedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> indexedAt = GeneratedColumn<DateTime>(
+    'indexed_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    assetId,
+    ocrText,
+    labels,
+    fileName,
+    albumName,
+    modifiedAt,
+    indexedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'media_search_index';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<MediaSearchIndexData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('asset_id')) {
+      context.handle(
+        _assetIdMeta,
+        assetId.isAcceptableOrUnknown(data['asset_id']!, _assetIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_assetIdMeta);
+    }
+    if (data.containsKey('ocr_text')) {
+      context.handle(
+        _ocrTextMeta,
+        ocrText.isAcceptableOrUnknown(data['ocr_text']!, _ocrTextMeta),
+      );
+    }
+    if (data.containsKey('labels')) {
+      context.handle(
+        _labelsMeta,
+        labels.isAcceptableOrUnknown(data['labels']!, _labelsMeta),
+      );
+    }
+    if (data.containsKey('file_name')) {
+      context.handle(
+        _fileNameMeta,
+        fileName.isAcceptableOrUnknown(data['file_name']!, _fileNameMeta),
+      );
+    }
+    if (data.containsKey('album_name')) {
+      context.handle(
+        _albumNameMeta,
+        albumName.isAcceptableOrUnknown(data['album_name']!, _albumNameMeta),
+      );
+    }
+    if (data.containsKey('modified_at')) {
+      context.handle(
+        _modifiedAtMeta,
+        modifiedAt.isAcceptableOrUnknown(data['modified_at']!, _modifiedAtMeta),
+      );
+    }
+    if (data.containsKey('indexed_at')) {
+      context.handle(
+        _indexedAtMeta,
+        indexedAt.isAcceptableOrUnknown(data['indexed_at']!, _indexedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {assetId};
+  @override
+  MediaSearchIndexData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return MediaSearchIndexData(
+      assetId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}asset_id'],
+      )!,
+      ocrText: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}ocr_text'],
+      )!,
+      labels: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}labels'],
+      )!,
+      fileName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}file_name'],
+      )!,
+      albumName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}album_name'],
+      )!,
+      modifiedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}modified_at'],
+      )!,
+      indexedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}indexed_at'],
+      )!,
+    );
+  }
+
+  @override
+  $MediaSearchIndexTable createAlias(String alias) {
+    return $MediaSearchIndexTable(attachedDatabase, alias);
+  }
+}
+
+class MediaSearchIndexData extends DataClass
+    implements Insertable<MediaSearchIndexData> {
+  final String assetId;
+  final String ocrText;
+  final String labels;
+  final String fileName;
+  final String albumName;
+  final int modifiedAt;
+  final DateTime indexedAt;
+  const MediaSearchIndexData({
+    required this.assetId,
+    required this.ocrText,
+    required this.labels,
+    required this.fileName,
+    required this.albumName,
+    required this.modifiedAt,
+    required this.indexedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['asset_id'] = Variable<String>(assetId);
+    map['ocr_text'] = Variable<String>(ocrText);
+    map['labels'] = Variable<String>(labels);
+    map['file_name'] = Variable<String>(fileName);
+    map['album_name'] = Variable<String>(albumName);
+    map['modified_at'] = Variable<int>(modifiedAt);
+    map['indexed_at'] = Variable<DateTime>(indexedAt);
+    return map;
+  }
+
+  MediaSearchIndexCompanion toCompanion(bool nullToAbsent) {
+    return MediaSearchIndexCompanion(
+      assetId: Value(assetId),
+      ocrText: Value(ocrText),
+      labels: Value(labels),
+      fileName: Value(fileName),
+      albumName: Value(albumName),
+      modifiedAt: Value(modifiedAt),
+      indexedAt: Value(indexedAt),
+    );
+  }
+
+  factory MediaSearchIndexData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return MediaSearchIndexData(
+      assetId: serializer.fromJson<String>(json['assetId']),
+      ocrText: serializer.fromJson<String>(json['ocrText']),
+      labels: serializer.fromJson<String>(json['labels']),
+      fileName: serializer.fromJson<String>(json['fileName']),
+      albumName: serializer.fromJson<String>(json['albumName']),
+      modifiedAt: serializer.fromJson<int>(json['modifiedAt']),
+      indexedAt: serializer.fromJson<DateTime>(json['indexedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'assetId': serializer.toJson<String>(assetId),
+      'ocrText': serializer.toJson<String>(ocrText),
+      'labels': serializer.toJson<String>(labels),
+      'fileName': serializer.toJson<String>(fileName),
+      'albumName': serializer.toJson<String>(albumName),
+      'modifiedAt': serializer.toJson<int>(modifiedAt),
+      'indexedAt': serializer.toJson<DateTime>(indexedAt),
+    };
+  }
+
+  MediaSearchIndexData copyWith({
+    String? assetId,
+    String? ocrText,
+    String? labels,
+    String? fileName,
+    String? albumName,
+    int? modifiedAt,
+    DateTime? indexedAt,
+  }) => MediaSearchIndexData(
+    assetId: assetId ?? this.assetId,
+    ocrText: ocrText ?? this.ocrText,
+    labels: labels ?? this.labels,
+    fileName: fileName ?? this.fileName,
+    albumName: albumName ?? this.albumName,
+    modifiedAt: modifiedAt ?? this.modifiedAt,
+    indexedAt: indexedAt ?? this.indexedAt,
+  );
+  MediaSearchIndexData copyWithCompanion(MediaSearchIndexCompanion data) {
+    return MediaSearchIndexData(
+      assetId: data.assetId.present ? data.assetId.value : this.assetId,
+      ocrText: data.ocrText.present ? data.ocrText.value : this.ocrText,
+      labels: data.labels.present ? data.labels.value : this.labels,
+      fileName: data.fileName.present ? data.fileName.value : this.fileName,
+      albumName: data.albumName.present ? data.albumName.value : this.albumName,
+      modifiedAt: data.modifiedAt.present
+          ? data.modifiedAt.value
+          : this.modifiedAt,
+      indexedAt: data.indexedAt.present ? data.indexedAt.value : this.indexedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MediaSearchIndexData(')
+          ..write('assetId: $assetId, ')
+          ..write('ocrText: $ocrText, ')
+          ..write('labels: $labels, ')
+          ..write('fileName: $fileName, ')
+          ..write('albumName: $albumName, ')
+          ..write('modifiedAt: $modifiedAt, ')
+          ..write('indexedAt: $indexedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    assetId,
+    ocrText,
+    labels,
+    fileName,
+    albumName,
+    modifiedAt,
+    indexedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is MediaSearchIndexData &&
+          other.assetId == this.assetId &&
+          other.ocrText == this.ocrText &&
+          other.labels == this.labels &&
+          other.fileName == this.fileName &&
+          other.albumName == this.albumName &&
+          other.modifiedAt == this.modifiedAt &&
+          other.indexedAt == this.indexedAt);
+}
+
+class MediaSearchIndexCompanion extends UpdateCompanion<MediaSearchIndexData> {
+  final Value<String> assetId;
+  final Value<String> ocrText;
+  final Value<String> labels;
+  final Value<String> fileName;
+  final Value<String> albumName;
+  final Value<int> modifiedAt;
+  final Value<DateTime> indexedAt;
+  final Value<int> rowid;
+  const MediaSearchIndexCompanion({
+    this.assetId = const Value.absent(),
+    this.ocrText = const Value.absent(),
+    this.labels = const Value.absent(),
+    this.fileName = const Value.absent(),
+    this.albumName = const Value.absent(),
+    this.modifiedAt = const Value.absent(),
+    this.indexedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  MediaSearchIndexCompanion.insert({
+    required String assetId,
+    this.ocrText = const Value.absent(),
+    this.labels = const Value.absent(),
+    this.fileName = const Value.absent(),
+    this.albumName = const Value.absent(),
+    this.modifiedAt = const Value.absent(),
+    this.indexedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : assetId = Value(assetId);
+  static Insertable<MediaSearchIndexData> custom({
+    Expression<String>? assetId,
+    Expression<String>? ocrText,
+    Expression<String>? labels,
+    Expression<String>? fileName,
+    Expression<String>? albumName,
+    Expression<int>? modifiedAt,
+    Expression<DateTime>? indexedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (assetId != null) 'asset_id': assetId,
+      if (ocrText != null) 'ocr_text': ocrText,
+      if (labels != null) 'labels': labels,
+      if (fileName != null) 'file_name': fileName,
+      if (albumName != null) 'album_name': albumName,
+      if (modifiedAt != null) 'modified_at': modifiedAt,
+      if (indexedAt != null) 'indexed_at': indexedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  MediaSearchIndexCompanion copyWith({
+    Value<String>? assetId,
+    Value<String>? ocrText,
+    Value<String>? labels,
+    Value<String>? fileName,
+    Value<String>? albumName,
+    Value<int>? modifiedAt,
+    Value<DateTime>? indexedAt,
+    Value<int>? rowid,
+  }) {
+    return MediaSearchIndexCompanion(
+      assetId: assetId ?? this.assetId,
+      ocrText: ocrText ?? this.ocrText,
+      labels: labels ?? this.labels,
+      fileName: fileName ?? this.fileName,
+      albumName: albumName ?? this.albumName,
+      modifiedAt: modifiedAt ?? this.modifiedAt,
+      indexedAt: indexedAt ?? this.indexedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (assetId.present) {
+      map['asset_id'] = Variable<String>(assetId.value);
+    }
+    if (ocrText.present) {
+      map['ocr_text'] = Variable<String>(ocrText.value);
+    }
+    if (labels.present) {
+      map['labels'] = Variable<String>(labels.value);
+    }
+    if (fileName.present) {
+      map['file_name'] = Variable<String>(fileName.value);
+    }
+    if (albumName.present) {
+      map['album_name'] = Variable<String>(albumName.value);
+    }
+    if (modifiedAt.present) {
+      map['modified_at'] = Variable<int>(modifiedAt.value);
+    }
+    if (indexedAt.present) {
+      map['indexed_at'] = Variable<DateTime>(indexedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MediaSearchIndexCompanion(')
+          ..write('assetId: $assetId, ')
+          ..write('ocrText: $ocrText, ')
+          ..write('labels: $labels, ')
+          ..write('fileName: $fileName, ')
+          ..write('albumName: $albumName, ')
+          ..write('modifiedAt: $modifiedAt, ')
+          ..write('indexedAt: $indexedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $FavoritesTable favorites = $FavoritesTable(this);
   late final $TrashItemsTable trashItems = $TrashItemsTable(this);
+  late final $MediaSearchIndexTable mediaSearchIndex = $MediaSearchIndexTable(
+    this,
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
-  List<DatabaseSchemaEntity> get allSchemaEntities => [favorites, trashItems];
+  List<DatabaseSchemaEntity> get allSchemaEntities => [
+    favorites,
+    trashItems,
+    mediaSearchIndex,
+  ];
 }
 
 typedef $$FavoritesTableCreateCompanionBuilder = FavoritesCompanion Function({
@@ -940,6 +1405,267 @@ typedef $$TrashItemsTableProcessedTableManager =
       TrashItem,
       PrefetchHooks Function()
     >;
+typedef $$MediaSearchIndexTableCreateCompanionBuilder =
+    MediaSearchIndexCompanion Function({
+      required String assetId,
+      Value<String> ocrText,
+      Value<String> labels,
+      Value<String> fileName,
+      Value<String> albumName,
+      Value<int> modifiedAt,
+      Value<DateTime> indexedAt,
+      Value<int> rowid,
+    });
+typedef $$MediaSearchIndexTableUpdateCompanionBuilder =
+    MediaSearchIndexCompanion Function({
+      Value<String> assetId,
+      Value<String> ocrText,
+      Value<String> labels,
+      Value<String> fileName,
+      Value<String> albumName,
+      Value<int> modifiedAt,
+      Value<DateTime> indexedAt,
+      Value<int> rowid,
+    });
+
+class $$MediaSearchIndexTableFilterComposer
+    extends Composer<_$AppDatabase, $MediaSearchIndexTable> {
+  $$MediaSearchIndexTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get assetId => $composableBuilder(
+    column: $table.assetId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get ocrText => $composableBuilder(
+    column: $table.ocrText,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get labels => $composableBuilder(
+    column: $table.labels,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fileName => $composableBuilder(
+    column: $table.fileName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get albumName => $composableBuilder(
+    column: $table.albumName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get modifiedAt => $composableBuilder(
+    column: $table.modifiedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get indexedAt => $composableBuilder(
+    column: $table.indexedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$MediaSearchIndexTableOrderingComposer
+    extends Composer<_$AppDatabase, $MediaSearchIndexTable> {
+  $$MediaSearchIndexTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get assetId => $composableBuilder(
+    column: $table.assetId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get ocrText => $composableBuilder(
+    column: $table.ocrText,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get labels => $composableBuilder(
+    column: $table.labels,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get fileName => $composableBuilder(
+    column: $table.fileName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get albumName => $composableBuilder(
+    column: $table.albumName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get modifiedAt => $composableBuilder(
+    column: $table.modifiedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get indexedAt => $composableBuilder(
+    column: $table.indexedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$MediaSearchIndexTableAnnotationComposer
+    extends Composer<_$AppDatabase, $MediaSearchIndexTable> {
+  $$MediaSearchIndexTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get assetId =>
+      $composableBuilder(column: $table.assetId, builder: (column) => column);
+
+  GeneratedColumn<String> get ocrText =>
+      $composableBuilder(column: $table.ocrText, builder: (column) => column);
+
+  GeneratedColumn<String> get labels =>
+      $composableBuilder(column: $table.labels, builder: (column) => column);
+
+  GeneratedColumn<String> get fileName =>
+      $composableBuilder(column: $table.fileName, builder: (column) => column);
+
+  GeneratedColumn<String> get albumName =>
+      $composableBuilder(column: $table.albumName, builder: (column) => column);
+
+  GeneratedColumn<int> get modifiedAt => $composableBuilder(
+    column: $table.modifiedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get indexedAt =>
+      $composableBuilder(column: $table.indexedAt, builder: (column) => column);
+}
+
+class $$MediaSearchIndexTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $MediaSearchIndexTable,
+          MediaSearchIndexData,
+          $$MediaSearchIndexTableFilterComposer,
+          $$MediaSearchIndexTableOrderingComposer,
+          $$MediaSearchIndexTableAnnotationComposer,
+          $$MediaSearchIndexTableCreateCompanionBuilder,
+          $$MediaSearchIndexTableUpdateCompanionBuilder,
+          (
+            MediaSearchIndexData,
+            BaseReferences<
+              _$AppDatabase,
+              $MediaSearchIndexTable,
+              MediaSearchIndexData
+            >,
+          ),
+          MediaSearchIndexData,
+          PrefetchHooks Function()
+        > {
+  $$MediaSearchIndexTableTableManager(
+    _$AppDatabase db,
+    $MediaSearchIndexTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$MediaSearchIndexTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$MediaSearchIndexTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$MediaSearchIndexTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> assetId = const Value.absent(),
+                Value<String> ocrText = const Value.absent(),
+                Value<String> labels = const Value.absent(),
+                Value<String> fileName = const Value.absent(),
+                Value<String> albumName = const Value.absent(),
+                Value<int> modifiedAt = const Value.absent(),
+                Value<DateTime> indexedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => MediaSearchIndexCompanion(
+                assetId: assetId,
+                ocrText: ocrText,
+                labels: labels,
+                fileName: fileName,
+                albumName: albumName,
+                modifiedAt: modifiedAt,
+                indexedAt: indexedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String assetId,
+                Value<String> ocrText = const Value.absent(),
+                Value<String> labels = const Value.absent(),
+                Value<String> fileName = const Value.absent(),
+                Value<String> albumName = const Value.absent(),
+                Value<int> modifiedAt = const Value.absent(),
+                Value<DateTime> indexedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => MediaSearchIndexCompanion.insert(
+                assetId: assetId,
+                ocrText: ocrText,
+                labels: labels,
+                fileName: fileName,
+                albumName: albumName,
+                modifiedAt: modifiedAt,
+                indexedAt: indexedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$MediaSearchIndexTable, MediaSearchIndexData>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $MediaSearchIndexTable,
+                    MediaSearchIndexData
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$MediaSearchIndexTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $MediaSearchIndexTable,
+      MediaSearchIndexData,
+      $$MediaSearchIndexTableFilterComposer,
+      $$MediaSearchIndexTableOrderingComposer,
+      $$MediaSearchIndexTableAnnotationComposer,
+      $$MediaSearchIndexTableCreateCompanionBuilder,
+      $$MediaSearchIndexTableUpdateCompanionBuilder,
+      (
+        MediaSearchIndexData,
+        BaseReferences<
+          _$AppDatabase,
+          $MediaSearchIndexTable,
+          MediaSearchIndexData
+        >,
+      ),
+      MediaSearchIndexData,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -948,4 +1674,6 @@ class $AppDatabaseManager {
       $$FavoritesTableTableManager(_db, _db.favorites);
   $$TrashItemsTableTableManager get trashItems =>
       $$TrashItemsTableTableManager(_db, _db.trashItems);
+  $$MediaSearchIndexTableTableManager get mediaSearchIndex =>
+      $$MediaSearchIndexTableTableManager(_db, _db.mediaSearchIndex);
 }
