@@ -11,7 +11,6 @@ class GalleryState {
     this.isLoading = false,
     this.isLoadingMore = false,
     this.hasMore = true,
-    this.page = 0,
     this.album,
     this.error,
   });
@@ -20,7 +19,6 @@ class GalleryState {
   final bool isLoading;
   final bool isLoadingMore;
   final bool hasMore;
-  final int page;
   final AssetPathEntity? album;
   final String? error;
 
@@ -29,7 +27,6 @@ class GalleryState {
     bool? isLoading,
     bool? isLoadingMore,
     bool? hasMore,
-    int? page,
     AssetPathEntity? album,
     String? error,
     bool clearError = false,
@@ -39,7 +36,6 @@ class GalleryState {
       isLoading: isLoading ?? this.isLoading,
       isLoadingMore: isLoadingMore ?? this.isLoadingMore,
       hasMore: hasMore ?? this.hasMore,
-      page: page ?? this.page,
       album: album ?? this.album,
       error: clearError ? null : (error ?? this.error),
     );
@@ -69,6 +65,11 @@ class GalleryController extends Notifier<GalleryState> {
     }
     _isRefreshing = true;
     try {
+      final batchSize = initial
+          ? GalleryRepository.initialPageSize
+          : (state.items.length > GalleryRepository.defaultPageSize
+                ? state.items.length
+                : GalleryRepository.defaultPageSize);
       for (var attempt = 0; attempt < 2; attempt++) {
         try {
           final album = await _repo.getAllMediaAlbum();
@@ -76,12 +77,15 @@ class GalleryController extends Notifier<GalleryState> {
             state = const GalleryState(isLoading: false, hasMore: false);
             return;
           }
-          final fetched = await _repo.fetchPage(album, page: 0);
+          final fetched = await _repo.fetchRange(
+            album,
+            start: 0,
+            end: batchSize,
+          );
           state = GalleryState(
             items: fetched,
             isLoading: false,
-            hasMore: fetched.length == GalleryRepository.defaultPageSize,
-            page: 0,
+            hasMore: fetched.length >= batchSize,
             album: album,
           );
           return;
@@ -126,9 +130,10 @@ class GalleryController extends Notifier<GalleryState> {
     }
 
     state = state.copyWith(isLoadingMore: true, clearError: true);
-    final nextPage = state.page + 1;
+    final start = state.items.length;
+    final end = start + GalleryRepository.defaultPageSize;
     try {
-      final fetched = await _repo.fetchPage(album, page: nextPage);
+      final fetched = await _repo.fetchRange(album, start: start, end: end);
       final existingIds = state.items.map((e) => e.id).toSet();
       final uniqueNew =
           fetched.where((e) => !existingIds.contains(e.id)).toList();
@@ -136,8 +141,7 @@ class GalleryController extends Notifier<GalleryState> {
       state = state.copyWith(
         items: [...state.items, ...uniqueNew],
         isLoadingMore: false,
-        hasMore: fetched.length == GalleryRepository.defaultPageSize,
-        page: nextPage,
+        hasMore: fetched.length >= GalleryRepository.defaultPageSize,
       );
     } catch (e) {
       state = state.copyWith(

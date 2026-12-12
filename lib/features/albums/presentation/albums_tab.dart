@@ -12,9 +12,14 @@ import 'package:memories/features/albums/presentation/album_detail_page.dart';
 import 'package:memories/features/albums/presentation/albums_controller.dart';
 
 class AlbumsTab extends ConsumerWidget {
-  const AlbumsTab({super.key, required this.onOpenSettings});
+  const AlbumsTab({
+    super.key,
+    required this.onOpenSettings,
+    required this.onOpenSearch,
+  });
 
   final VoidCallback onOpenSettings;
+  final VoidCallback onOpenSearch;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -29,14 +34,28 @@ class AlbumsTab extends ConsumerWidget {
       slivers: [
         LargeTitleHeader(
           title: 'Álbumes',
-          trailing: IconButton(
-            tooltip: 'Ajustes',
-            onPressed: onOpenSettings,
-            icon: Icon(
-              CupertinoIcons.gear,
-              color: p.textSecondary,
-              size: 22,
-            ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                tooltip: 'Buscar',
+                onPressed: onOpenSearch,
+                icon: Icon(
+                  CupertinoIcons.search,
+                  color: p.textSecondary,
+                  size: 22,
+                ),
+              ),
+              IconButton(
+                tooltip: 'Ajustes',
+                onPressed: onOpenSettings,
+                icon: Icon(
+                  CupertinoIcons.gear,
+                  color: p.textSecondary,
+                  size: 22,
+                ),
+              ),
+            ],
           ),
         ),
         CupertinoSliverRefreshControl(

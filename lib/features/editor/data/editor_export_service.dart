@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:memories/core/utils/rust_bridge_init.dart';
 import 'package:memories/features/editor/domain/edit_state.dart';
 import 'package:memories/src/rust/api/image_editor.dart';
 import 'package:path_provider/path_provider.dart';
@@ -22,6 +23,7 @@ class EditorExportService {
     final tempOutPath = '${tempDir.path}/memories_edit_$ts.$ext';
 
     try {
+      await ensureRustInitialized();
       await processAndExportImage(
         inputPath: inputFile.path,
         outputPath: tempOutPath,
