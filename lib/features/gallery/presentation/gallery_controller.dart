@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:memories/core/utils/error_messages.dart';
 import 'package:memories/features/gallery/data/gallery_repository.dart';
 import 'package:photo_manager/photo_manager.dart';
 
@@ -47,61 +48,73 @@ class GalleryState {
 
 class GalleryController extends Notifier<GalleryState> {
   bool _initialized = false;
+  bool _isRefreshing = false;
+  bool _pendingRefresh = false;
 
   @override
   GalleryState build() {
     if (!_initialized) {
       _initialized = true;
-      Future.microtask(_loadInitial);
+      Future.microtask(() => _runFetch(initial: true));
     }
     return const GalleryState(isLoading: true);
   }
 
   GalleryRepository get _repo => ref.read(galleryRepositoryProvider);
 
-  Future<void> _loadInitial() async {
+  Future<void> _runFetch({required bool initial}) async {
+    if (_isRefreshing) {
+      _pendingRefresh = true;
+      return;
+    }
+    _isRefreshing = true;
     try {
-      final album = await _repo.getAllMediaAlbum();
-      if (album == null) {
-        state = const GalleryState(isLoading: false, hasMore: false);
-        return;
+      for (var attempt = 0; attempt < 2; attempt++) {
+        try {
+          final album = await _repo.getAllMediaAlbum();
+          if (album == null) {
+            state = const GalleryState(isLoading: false, hasMore: false);
+            return;
+          }
+          final fetched = await _repo.fetchPage(album, page: 0);
+          state = GalleryState(
+            items: fetched,
+            isLoading: false,
+            hasMore: fetched.length == GalleryRepository.defaultPageSize,
+            page: 0,
+            album: album,
+          );
+          return;
+        } catch (e) {
+          if (attempt == 0) {
+            await Future<void>.delayed(const Duration(milliseconds: 350));
+            continue;
+          }
+          final msg = friendlyErrorMessage(
+            e,
+            fallback: 'No se pudieron cargar tus fotos. Toca reintentar.',
+          );
+          if (initial || state.items.isEmpty) {
+            state = GalleryState(
+              isLoading: false,
+              hasMore: false,
+              error: msg,
+            );
+          } else {
+            state = state.copyWith(isLoading: false, error: msg);
+          }
+        }
       }
-      final fetched = await _repo.fetchPage(album, page: 0);
-      state = GalleryState(
-        items: fetched,
-        isLoading: false,
-        hasMore: fetched.length == GalleryRepository.defaultPageSize,
-        page: 0,
-        album: album,
-      );
-    } catch (e) {
-      state = GalleryState(
-        isLoading: false,
-        hasMore: false,
-        error: '$e',
-      );
+    } finally {
+      _isRefreshing = false;
+      if (_pendingRefresh) {
+        _pendingRefresh = false;
+        unawaited(_runFetch(initial: false));
+      }
     }
   }
 
-  Future<void> refresh() async {
-    try {
-      final album = await _repo.getAllMediaAlbum();
-      if (album == null) {
-        state = const GalleryState(isLoading: false, hasMore: false);
-        return;
-      }
-      final fetched = await _repo.fetchPage(album, page: 0);
-      state = GalleryState(
-        items: fetched,
-        isLoading: false,
-        hasMore: fetched.length == GalleryRepository.defaultPageSize,
-        page: 0,
-        album: album,
-      );
-    } catch (e) {
-      state = state.copyWith(isLoading: false, error: '$e');
-    }
-  }
+  Future<void> refresh() => _runFetch(initial: false);
 
   Future<void> loadMore() async {
     final album = state.album;
@@ -127,7 +140,13 @@ class GalleryController extends Notifier<GalleryState> {
         page: nextPage,
       );
     } catch (e) {
-      state = state.copyWith(isLoadingMore: false, error: '$e');
+      state = state.copyWith(
+        isLoadingMore: false,
+        error: friendlyErrorMessage(
+          e,
+          fallback: 'No se pudieron cargar más elementos.',
+        ),
+      );
     }
   }
 }

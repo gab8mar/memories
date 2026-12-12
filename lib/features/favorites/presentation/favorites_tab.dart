@@ -3,9 +3,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:memories/core/theme/app_colors.dart';
+import 'package:memories/core/utils/error_messages.dart';
 import 'package:memories/core/widgets/empty_state.dart';
 import 'package:memories/core/widgets/large_title_header.dart';
 import 'package:memories/core/widgets/media_grid_tile.dart';
+import 'package:memories/features/albums/presentation/albums_controller.dart';
+import 'package:memories/features/gallery/presentation/gallery_controller.dart';
 import 'package:memories/features/viewer/presentation/media_viewer_page.dart';
 import 'package:memories/features/favorites/data/favorites_repository.dart';
 import 'package:memories/features/favorites/presentation/favorites_controller.dart';
@@ -58,7 +61,9 @@ class FavoritesTab extends ConsumerWidget {
                 child: EmptyState(
                   icon: CupertinoIcons.heart,
                   title: 'No se pudieron cargar tus favoritos',
-                  subtitle: '$error',
+                  subtitle: friendlyErrorMessage(error),
+                  actionLabel: 'Reintentar',
+                  onAction: () => ref.invalidate(favoriteAssetsProvider),
                 ),
               ),
             ),
@@ -101,6 +106,13 @@ class FavoritesTab extends ConsumerWidget {
                           context,
                           assets: assets,
                           initialIndex: index,
+                          onMediaMutated: () {
+                            ref.invalidate(favoriteAssetsProvider);
+                            ref
+                                .read(galleryControllerProvider.notifier)
+                                .refresh();
+                            ref.read(albumsProvider.notifier).refresh();
+                          },
                         ),
                         onLongPress: () {
                           HapticFeedback.lightImpact();
