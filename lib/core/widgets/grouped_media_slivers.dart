@@ -11,6 +11,8 @@ List<Widget> buildDateGroupedSlivers({
   required bool isLoadingMore,
   required void Function(AssetEntity asset) onTapAsset,
   required void Function(AssetEntity asset) onLongPressAsset,
+  bool selectionMode = false,
+  Set<String> selectedIds = const {},
   int columns = 3,
   double bottomPadding = 108,
 }) {
@@ -63,6 +65,8 @@ List<Widget> buildDateGroupedSlivers({
                   asset: asset,
                   thumbPx: thumbPx,
                   isFavorite: favoriteIds.contains(asset.id),
+                  selectionMode: selectionMode,
+                  isSelected: selectedIds.contains(asset.id),
                   onTap: () => onTapAsset(asset),
                   onLongPress: () => onLongPressAsset(asset),
                 );
