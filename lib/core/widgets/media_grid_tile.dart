@@ -24,6 +24,8 @@ class MediaGridTile extends StatelessWidget {
     required this.isFavorite,
     required this.onTap,
     this.onLongPress,
+    this.selectionMode = false,
+    this.isSelected = false,
   });
 
   final AssetEntity asset;
@@ -31,6 +33,8 @@ class MediaGridTile extends StatelessWidget {
   final bool isFavorite;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
+  final bool selectionMode;
+  final bool isSelected;
 
   @override
   Widget build(BuildContext context) {
@@ -48,33 +52,75 @@ class MediaGridTile extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                Image(
-                  image: AssetThumbnailProvider(
-                    entity: asset,
-                    sizePx: thumbPx,
-                  ),
-                  fit: BoxFit.cover,
-                  gaplessPlayback: true,
-                  filterQuality: FilterQuality.low,
-                  frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-                    if (wasSynchronouslyLoaded) return child;
-                    return AnimatedOpacity(
-                      opacity: frame == null ? 0.0 : 1.0,
-                      duration: const Duration(milliseconds: 140),
-                      curve: Curves.easeOut,
-                      child: child,
-                    );
-                  },
-                  errorBuilder: (_, _, _) => ColoredBox(
-                    color: p.graphite,
-                    child: Icon(
-                      CupertinoIcons.photo,
-                      size: 20,
-                      color: p.textSecondary,
+                AnimatedScale(
+                  scale: isSelected ? 0.90 : 1.0,
+                  duration: const Duration(milliseconds: 120),
+                  curve: Curves.easeOut,
+                  child: Image(
+                    image: AssetThumbnailProvider(
+                      entity: asset,
+                      sizePx: thumbPx,
+                    ),
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                    filterQuality: FilterQuality.low,
+                    frameBuilder:
+                        (context, child, frame, wasSynchronouslyLoaded) {
+                      if (wasSynchronouslyLoaded) return child;
+                      return AnimatedOpacity(
+                        opacity: frame == null ? 0.0 : 1.0,
+                        duration: const Duration(milliseconds: 140),
+                        curve: Curves.easeOut,
+                        child: child,
+                      );
+                    },
+                    errorBuilder: (_, _, _) => ColoredBox(
+                      color: p.graphite,
+                      child: Icon(
+                        CupertinoIcons.photo,
+                        size: 20,
+                        color: p.textSecondary,
+                      ),
                     ),
                   ),
                 ),
-                if (isFavorite)
+                if (isSelected)
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: const Color(0x28000000),
+                      border: Border.all(
+                        color: const Color(0xFFFFFFFF),
+                        width: 2,
+                      ),
+                    ),
+                  ),
+                if (selectionMode)
+                  Positioned(
+                    right: 6,
+                    top: 6,
+                    child: Container(
+                      width: 22,
+                      height: 22,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: isSelected
+                            ? const Color(0xFFFFFFFF)
+                            : const Color(0x73000000),
+                        border: Border.all(
+                          color: const Color(0xFFFFFFFF),
+                          width: 1.5,
+                        ),
+                      ),
+                      child: isSelected
+                          ? const Icon(
+                              CupertinoIcons.checkmark,
+                              size: 13,
+                              color: Color(0xFF000000),
+                            )
+                          : null,
+                    ),
+                  ),
+                if (isFavorite && !selectionMode)
                   const Positioned(
                     left: 6,
                     bottom: 6,
