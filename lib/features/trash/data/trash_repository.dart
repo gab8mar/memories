@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:drift/drift.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:memories/core/database/app_database.dart';
 import 'package:path_provider/path_provider.dart';
@@ -14,6 +15,7 @@ class TrashRepository {
             supportDirProvider ?? getApplicationSupportDirectory;
 
   static const Duration retentionPeriod = Duration(days: 30);
+  static const _mediaChannel = MethodChannel('com.gab8mar.memories/media');
 
   final AppDatabase _db;
   final Future<Directory> Function() _supportDirProvider;
@@ -50,47 +52,122 @@ class TrashRepository {
   }
 
   Future<bool> moveToTrash(AssetEntity asset) async {
-    final file = await asset.file;
-    if (file == null || !await file.exists()) {
-      return false;
+    final moved = await moveManyToTrash([asset]);
+    return moved > 0;
+  }
+
+  Future<int> moveManyToTrash(List<AssetEntity> assets) async {
+    if (assets.isEmpty) return 0;
+    final trashDir = await _getTrashDir();
+    final staged = <String, ({String originalPath, File trashedFile})>{};
+    final tsBase = DateTime.now().millisecondsSinceEpoch;
+
+    var seq = 0;
+    for (final asset in assets) {
+      final file = await asset.file;
+      if (file == null || !await file.exists()) continue;
+      final baseName = file.uri.pathSegments.isNotEmpty
+          ? file.uri.pathSegments.last
+          : '${asset.id}.jpg';
+      final trashedFile = File('${trashDir.path}/${tsBase}_${seq}_$baseName');
+      seq++;
+      await file.copy(trashedFile.path);
+      staged[asset.id] = (
+        originalPath: file.path,
+        trashedFile: trashedFile,
+      );
     }
 
-    final trashDir = await _getTrashDir();
-    final ts = DateTime.now().millisecondsSinceEpoch;
-    final baseName = file.uri.pathSegments.isNotEmpty
-        ? file.uri.pathSegments.last
-        : '${asset.id}.jpg';
-    final trashedFile = File('${trashDir.path}/${ts}_$baseName');
-
-    await file.copy(trashedFile.path);
+    if (staged.isEmpty) return 0;
 
     try {
-      final deletedIds = await PhotoManager.editor.deleteWithIds([asset.id]);
-      if (deletedIds.isEmpty) {
-        if (await trashedFile.exists()) {
-          await trashedFile.delete();
+      final deletedIds = await PhotoManager.editor.deleteWithIds(
+        staged.keys.toList(growable: false),
+      );
+      final deletedSet = deletedIds.toSet();
+      final now = DateTime.now();
+
+      for (final entry in staged.entries) {
+        if (deletedSet.contains(entry.key)) {
+          await _db.into(_db.trashItems).insert(
+                TrashItemsCompanion.insert(
+                  assetId: entry.key,
+                  originalPath: entry.value.originalPath,
+                  trashedPath: Value(entry.value.trashedFile.path),
+                  deletedAt: now,
+                ),
+              );
+        } else if (await entry.value.trashedFile.exists()) {
+          await entry.value.trashedFile.delete();
         }
-        return false;
       }
 
-      await _db.into(_db.trashItems).insert(
-            TrashItemsCompanion.insert(
-              assetId: asset.id,
-              originalPath: file.path,
-              trashedPath: Value(trashedFile.path),
-              deletedAt: DateTime.now(),
-            ),
-          );
-      await (_db.delete(_db.favorites)
-            ..where((t) => t.assetId.equals(asset.id)))
-          .go();
-      return true;
+      if (deletedIds.isNotEmpty) {
+        await (_db.delete(_db.favorites)
+              ..where((t) => t.assetId.isIn(deletedIds)))
+            .go();
+      }
+      return deletedIds.length;
     } catch (_) {
-      if (await trashedFile.exists()) {
-        await trashedFile.delete();
+      for (final entry in staged.values) {
+        if (await entry.trashedFile.exists()) {
+          await entry.trashedFile.delete();
+        }
       }
       rethrow;
     }
+  }
+
+  Future<int> moveManyToAlbum(
+    List<AssetEntity> assets,
+    String targetAlbumName,
+  ) async {
+    if (assets.isEmpty) return 0;
+    final cleanAlbum = targetAlbumName.trim();
+    if (cleanAlbum.isEmpty) return 0;
+
+    final copiedIds = <String>[];
+    for (final asset in assets) {
+      final file = await asset.file;
+      if (file == null || !await file.exists()) continue;
+
+      bool copied = false;
+      try {
+        copied = await _mediaChannel.invokeMethod<bool>('copyToAlbum', {
+              'srcPath': file.path,
+              'albumName': cleanAlbum,
+            }) ??
+            false;
+      } catch (_) {
+        copied = false;
+      }
+
+      if (!copied) {
+        final name = file.uri.pathSegments.isNotEmpty
+            ? file.uri.pathSegments.last
+            : '${asset.id}.jpg';
+        if (asset.type == AssetType.video || isVideoPath(file.path)) {
+          await PhotoManager.editor.saveVideo(
+            file,
+            title: name,
+            relativePath: 'Pictures/$cleanAlbum',
+            creationDate: asset.createDateTime,
+          );
+        } else {
+          await PhotoManager.editor.saveImageWithPath(
+            file.path,
+            title: name,
+            relativePath: 'Pictures/$cleanAlbum',
+            creationDate: asset.createDateTime,
+          );
+        }
+      }
+      copiedIds.add(asset.id);
+    }
+
+    if (copiedIds.isEmpty) return 0;
+    final deletedIds = await PhotoManager.editor.deleteWithIds(copiedIds);
+    return deletedIds.length;
   }
 
   Future<bool> restoreItem(TrashItem item) async {

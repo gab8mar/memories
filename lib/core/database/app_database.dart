@@ -20,14 +20,37 @@ class TrashItems extends Table {
   DateTimeColumn get deletedAt => dateTime()();
 }
 
-@DriftDatabase(tables: [Favorites, TrashItems])
+class MediaSearchIndex extends Table {
+  TextColumn get assetId => text()();
+  TextColumn get ocrText => text().withDefault(const Constant(''))();
+  TextColumn get labels => text().withDefault(const Constant(''))();
+  TextColumn get fileName => text().withDefault(const Constant(''))();
+  TextColumn get albumName => text().withDefault(const Constant(''))();
+  IntColumn get modifiedAt => integer().withDefault(const Constant(0))();
+  DateTimeColumn get indexedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {assetId};
+}
+
+@DriftDatabase(tables: [Favorites, TrashItems, MediaSearchIndex])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(driftDatabase(name: 'memories'));
 
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+        onCreate: (m) => m.createAll(),
+        onUpgrade: (m, from, to) async {
+          if (from < 2) {
+            await m.createTable(mediaSearchIndex);
+          }
+        },
+      );
 }
 
 final appDatabaseProvider = Provider<AppDatabase>((ref) {
