@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:photo_manager/photo_manager.dart';
 
 class GalleryRepository {
+  static const int initialPageSize = 30;
   static const int defaultPageSize = 72;
 
   static final FilterOptionGroup defaultFilter = FilterOptionGroup(
@@ -29,6 +30,14 @@ class GalleryRepository {
     int pageSize = defaultPageSize,
   }) {
     return album.getAssetListPaged(page: page, size: pageSize);
+  }
+
+  Future<List<AssetEntity>> fetchRange(
+    AssetPathEntity album, {
+    required int start,
+    required int end,
+  }) {
+    return album.getAssetListRange(start: start, end: end);
   }
 }
 

@@ -16,3 +16,6 @@
 -keep class com.gab8mar.memories.MainActivity { *; }
 -keep class com.fluttercandies.photo_manager.** { *; }
 -dontwarn com.fluttercandies.photo_manager.**
+-keep class com.google.mlkit.** { *; }
+-dontwarn com.google.mlkit.**
+-keep class com.google.android.gms.tasks.** { *; }
