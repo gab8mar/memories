@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:memories/core/theme/app_colors.dart';
@@ -16,6 +17,7 @@ class AppGate extends ConsumerStatefulWidget {
 }
 
 class _AppGateState extends ConsumerState<AppGate> with WidgetsBindingObserver {
+  static const _mediaChannel = MethodChannel('com.gab8mar.memories/media');
   bool? _hasAccess;
 
   @override
@@ -34,21 +36,44 @@ class _AppGateState extends ConsumerState<AppGate> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _hasAccess != true) {
+    if (state == AppLifecycleState.resumed) {
       _checkPermission();
     }
   }
 
   Future<void> _checkPermission() async {
     try {
+      final nativeGranted = await _mediaChannel.invokeMethod<bool>(
+        'hasMediaPermission',
+      );
+      if (nativeGranted == true) {
+        if (!mounted) return;
+        if (_hasAccess != true) {
+          setState(() => _hasAccess = true);
+        }
+        return;
+      }
+    } catch (_) {
+      // Fallback to photo_manager check if native channel is unavailable.
+    }
+
+    try {
       final state = await PhotoManager.getPermissionState(
         requestOption: const PermissionRequestOption(),
       );
       if (!mounted) return;
-      setState(() => _hasAccess = state.hasAccess);
+      if (state.hasAccess) {
+        if (_hasAccess != true) {
+          setState(() => _hasAccess = true);
+        }
+      } else if (_hasAccess != true) {
+        setState(() => _hasAccess = false);
+      }
     } catch (_) {
       if (!mounted) return;
-      setState(() => _hasAccess = false);
+      if (_hasAccess == null) {
+        setState(() => _hasAccess = false);
+      }
     }
   }
 

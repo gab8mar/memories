@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:memories/core/utils/date_formatters.dart';
+import 'package:memories/core/utils/error_messages.dart';
 import 'package:photo_manager/photo_manager.dart';
 import 'package:video_player/video_player.dart';
 
@@ -58,7 +59,10 @@ class _VideoPlayerViewState extends State<VideoPlayerView> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = 'No se pudo reproducir el video: $e';
+        _error = friendlyErrorMessage(
+          e,
+          fallback: 'No se pudo reproducir este video.',
+        );
       });
     }
   }
