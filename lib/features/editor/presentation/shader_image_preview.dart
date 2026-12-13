@@ -117,7 +117,7 @@ class _ShaderImagePreviewState extends State<ShaderImagePreview> {
       builder: (context, constraints) {
         final fitted = applyBoxFit(
           BoxFit.contain,
-          Size(orientedAspect * 1000, 1000),
+          Size(image.width.toDouble(), image.height.toDouble()),
           constraints.biggest,
         );
         final drawSize = fitted.destination;
