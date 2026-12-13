@@ -51,6 +51,18 @@ class TrashRepository {
         .watch();
   }
 
+  Future<bool> requiresSystemDeletePrompt() async {
+    if (!Platform.isAndroid) return false;
+    try {
+      return await _mediaChannel.invokeMethod<bool>(
+            'requiresSystemDeletePrompt',
+          ) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<bool> moveToTrash(AssetEntity asset) async {
     final moved = await moveManyToTrash([asset]);
     return moved > 0;

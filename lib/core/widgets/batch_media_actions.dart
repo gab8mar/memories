@@ -77,14 +77,65 @@ Future<void> moveAssetsBatch({
   }
 }
 
+bool _isDeletingBatch = false;
+
 Future<void> deleteAssetsBatch({
   required BuildContext context,
   required WidgetRef ref,
   required List<AssetEntity> selected,
   required VoidCallback onCompleted,
 }) async {
-  if (selected.isEmpty) return;
+  if (selected.isEmpty || _isDeletingBatch) return;
   final count = selected.length;
+
+  Future<void> runDelete() async {
+    if (_isDeletingBatch || !context.mounted) return;
+    _isDeletingBatch = true;
+    _showBusyOverlay(context, 'Moviendo a la papelera...');
+    try {
+      final moved =
+          await ref.read(trashRepositoryProvider).moveManyToTrash(selected);
+      if (context.mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+      }
+      if (moved > 0) {
+        ref.read(galleryControllerProvider.notifier).refresh();
+        ref.read(albumsProvider.notifier).refresh();
+        ref.invalidate(favoriteAssetsProvider);
+        onCompleted();
+      }
+    } catch (e) {
+      if (context.mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+        await showMemoriesDialog<void>(
+          context: context,
+          title: 'No se pudo eliminar',
+          message: friendlyErrorMessage(
+            e,
+            fallback: 'No se pudieron mover a la papelera.',
+          ),
+          actions: [
+            MemoriesDialogAction(
+              label: 'Aceptar',
+              isPrimary: true,
+              onPressed: () => Navigator.of(context).pop(),
+            ),
+          ],
+        );
+      }
+    } finally {
+      _isDeletingBatch = false;
+    }
+  }
+
+  final systemPrompt =
+      await ref.read(trashRepositoryProvider).requiresSystemDeletePrompt();
+  if (!context.mounted) return;
+  if (systemPrompt) {
+    await runDelete();
+    return;
+  }
+
   final label = count == 1
       ? '¿Mover este elemento a la papelera? Podrás restaurarlo durante 30 días.'
       : '¿Mover estos $count elementos a la papelera? Podrás restaurarlos durante 30 días.';
@@ -103,40 +154,7 @@ Future<void> deleteAssetsBatch({
         isPrimary: true,
         onPressed: () async {
           Navigator.of(context).pop();
-          if (!context.mounted) return;
-          _showBusyOverlay(context, 'Moviendo a la papelera...');
-          try {
-            final moved =
-                await ref.read(trashRepositoryProvider).moveManyToTrash(selected);
-            if (context.mounted) {
-              Navigator.of(context, rootNavigator: true).pop();
-            }
-            if (moved > 0) {
-              ref.read(galleryControllerProvider.notifier).refresh();
-              ref.read(albumsProvider.notifier).refresh();
-              ref.invalidate(favoriteAssetsProvider);
-              onCompleted();
-            }
-          } catch (e) {
-            if (context.mounted) {
-              Navigator.of(context, rootNavigator: true).pop();
-              await showMemoriesDialog<void>(
-                context: context,
-                title: 'No se pudo eliminar',
-                message: friendlyErrorMessage(
-                  e,
-                  fallback: 'No se pudieron mover a la papelera.',
-                ),
-                actions: [
-                  MemoriesDialogAction(
-                    label: 'Aceptar',
-                    isPrimary: true,
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                ],
-              );
-            }
-          }
+          await runDelete();
         },
       ),
     ],

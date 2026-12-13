@@ -103,6 +103,13 @@ class _MediaViewerPageState extends ConsumerState<MediaViewerPage> {
 
   Future<void> _confirmAndDelete(AssetEntity asset) async {
     if (_isDeleting) return;
+    final systemPrompt =
+        await ref.read(trashRepositoryProvider).requiresSystemDeletePrompt();
+    if (!mounted) return;
+    if (systemPrompt) {
+      await _executeDelete(asset);
+      return;
+    }
     await showMemoriesDialog<void>(
       context: context,
       title: 'Mover a la papelera',
