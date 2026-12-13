@@ -58,3 +58,7 @@ android/key.properties
 
 # Local release distribution staging
 dist/
+
+# Local environment secrets
+.env
+.env.*

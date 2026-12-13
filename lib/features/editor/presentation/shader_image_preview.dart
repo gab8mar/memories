@@ -109,15 +109,15 @@ class _ShaderImagePreviewState extends State<ShaderImagePreview> {
 
     final quarters = widget.editState.rotationQuarters % 4;
     final isSwapped = quarters.isOdd;
-    final orientedAspect = isSwapped
-        ? image.height / image.width
-        : image.width / image.height;
+    final orientedSize = isSwapped
+        ? Size(image.height.toDouble(), image.width.toDouble())
+        : Size(image.width.toDouble(), image.height.toDouble());
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final fitted = applyBoxFit(
           BoxFit.contain,
-          Size(image.width.toDouble(), image.height.toDouble()),
+          orientedSize,
           constraints.biggest,
         );
         final drawSize = fitted.destination;
@@ -188,16 +188,11 @@ class _ShaderImagePainter extends CustomPainter {
     );
     canvas.translate(-baseSize.width / 2, -baseSize.height / 2);
 
-    canvas.scale(
-      baseSize.width / image.width,
-      baseSize.height / image.height,
-    );
-
     final paint = Paint()
       ..shader = shader
       ..filterQuality = FilterQuality.medium;
     canvas.drawRect(
-      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+      Rect.fromLTWH(0, 0, baseSize.width, baseSize.height),
       paint,
     );
     canvas.restore();
