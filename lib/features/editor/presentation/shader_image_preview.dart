@@ -14,6 +14,10 @@ class ShaderImagePreview extends StatefulWidget {
     required this.showCropOverlay,
     required this.onCropRectChanged,
     required this.onImageLoaded,
+    this.showBrushOverlay = false,
+    this.brushStrokes = const [],
+    this.brushRadiusNormalized = 0.065,
+    this.onBrushStrokeAdded,
   });
 
   final File imageFile;
@@ -21,6 +25,10 @@ class ShaderImagePreview extends StatefulWidget {
   final bool showCropOverlay;
   final ValueChanged<Rect> onCropRectChanged;
   final ValueChanged<Size> onImageLoaded;
+  final bool showBrushOverlay;
+  final List<BrushStroke> brushStrokes;
+  final double brushRadiusNormalized;
+  final ValueChanged<BrushStroke>? onBrushStrokeAdded;
 
   @override
   State<ShaderImagePreview> createState() => _ShaderImagePreviewState();
@@ -142,6 +150,12 @@ class _ShaderImagePreviewState extends State<ShaderImagePreview> {
                   _CropOverlay(
                     cropRect: widget.editState.cropRect,
                     onChanged: widget.onCropRectChanged,
+                  )
+                else if (widget.showBrushOverlay)
+                  _BrushMaskOverlay(
+                    strokes: widget.brushStrokes,
+                    brushRadiusNormalized: widget.brushRadiusNormalized,
+                    onStrokeAdded: widget.onBrushStrokeAdded,
                   )
                 else if (widget.editState.cropRect !=
                     const Rect.fromLTWH(0, 0, 1, 1))
@@ -391,5 +405,182 @@ class _CropOverlayPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _CropOverlayPainter oldDelegate) {
     return oldDelegate.cropRect != cropRect || oldDelegate.showGrid != showGrid;
+  }
+}
+
+class _BrushMaskOverlay extends StatefulWidget {
+  const _BrushMaskOverlay({
+    required this.strokes,
+    required this.brushRadiusNormalized,
+    required this.onStrokeAdded,
+  });
+
+  final List<BrushStroke> strokes;
+  final double brushRadiusNormalized;
+  final ValueChanged<BrushStroke>? onStrokeAdded;
+
+  @override
+  State<_BrushMaskOverlay> createState() => _BrushMaskOverlayState();
+}
+
+class _BrushMaskOverlayState extends State<_BrushMaskOverlay> {
+  List<Offset>? _activePoints;
+  Offset? _cursorLocal;
+
+  Offset _normalize(Offset local, Size size) {
+    final nx = size.width > 0 ? (local.dx / size.width).clamp(0.0, 1.0) : 0.0;
+    final ny = size.height > 0 ? (local.dy / size.height).clamp(0.0, 1.0) : 0.0;
+    return Offset(nx, ny);
+  }
+
+  void _commitActiveStroke() {
+    final pts = _activePoints;
+    if (pts == null || pts.isEmpty) return;
+    widget.onStrokeAdded?.call(
+      BrushStroke(
+        points: List<Offset>.unmodifiable(pts),
+        radiusNormalized: widget.brushRadiusNormalized,
+      ),
+    );
+    setState(() {
+      _activePoints = null;
+      _cursorLocal = null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = constraints.biggest;
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (details) {
+            final norm = _normalize(details.localPosition, size);
+            widget.onStrokeAdded?.call(
+              BrushStroke(
+                points: [norm],
+                radiusNormalized: widget.brushRadiusNormalized,
+              ),
+            );
+          },
+          onPanStart: (details) {
+            final norm = _normalize(details.localPosition, size);
+            setState(() {
+              _activePoints = [norm];
+              _cursorLocal = details.localPosition;
+            });
+          },
+          onPanUpdate: (details) {
+            final norm = _normalize(details.localPosition, size);
+            setState(() {
+              _cursorLocal = details.localPosition;
+              final pts = _activePoints;
+              if (pts != null) {
+                if (pts.isEmpty || (pts.last - norm).distance > 0.003) {
+                  pts.add(norm);
+                }
+              }
+            });
+          },
+          onPanEnd: (_) => _commitActiveStroke(),
+          onPanCancel: () {
+            setState(() {
+              _activePoints = null;
+              _cursorLocal = null;
+            });
+          },
+          child: CustomPaint(
+            painter: _BrushMaskPainter(
+              strokes: widget.strokes,
+              activePoints: _activePoints,
+              activeRadiusNormalized: widget.brushRadiusNormalized,
+              cursorLocal: _cursorLocal,
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _BrushMaskPainter extends CustomPainter {
+  const _BrushMaskPainter({
+    required this.strokes,
+    required this.activePoints,
+    required this.activeRadiusNormalized,
+    required this.cursorLocal,
+  });
+
+  final List<BrushStroke> strokes;
+  final List<Offset>? activePoints;
+  final double activeRadiusNormalized;
+  final Offset? cursorLocal;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final minDim = math.min(size.width, size.height);
+    if (minDim <= 0) return;
+
+    final hasActive = activePoints != null && activePoints!.isNotEmpty;
+    if (strokes.isNotEmpty || hasActive) {
+      // Layer with 45% alpha so overlapping strokes stay a clean, uniform red.
+      canvas.saveLayer(
+        Offset.zero & size,
+        Paint()..color = const Color(0x73FFFFFF),
+      );
+      final strokePaint = Paint()
+        ..color = const Color(0xFFFF3B30)
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round;
+      final dotPaint = Paint()
+        ..color = const Color(0xFFFF3B30)
+        ..style = PaintingStyle.fill;
+
+      void drawStroke(List<Offset> points, double radiusNormalized) {
+        if (points.isEmpty) return;
+        final radiusPx = (radiusNormalized * minDim).clamp(2.0, minDim * 0.35);
+        if (points.length == 1) {
+          final p = Offset(
+            points[0].dx * size.width,
+            points[0].dy * size.height,
+          );
+          canvas.drawCircle(p, radiusPx, dotPaint);
+          return;
+        }
+        final path = Path()
+          ..moveTo(points[0].dx * size.width, points[0].dy * size.height);
+        for (var i = 1; i < points.length; i++) {
+          path.lineTo(points[i].dx * size.width, points[i].dy * size.height);
+        }
+        strokePaint.strokeWidth = radiusPx * 2.0;
+        canvas.drawPath(path, strokePaint);
+      }
+
+      for (final s in strokes) {
+        drawStroke(s.points, s.radiusNormalized);
+      }
+      if (hasActive) {
+        drawStroke(activePoints!, activeRadiusNormalized);
+      }
+
+      canvas.restore();
+    }
+
+    if (cursorLocal != null) {
+      final radiusPx =
+          (activeRadiusNormalized * minDim).clamp(2.0, minDim * 0.35);
+      final ringPaint = Paint()
+        ..color = const Color(0xCCFFFFFF)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5;
+      canvas.drawCircle(cursorLocal!, radiusPx, ringPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _BrushMaskPainter oldDelegate) {
+    return true;
   }
 }

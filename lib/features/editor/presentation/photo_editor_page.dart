@@ -1,15 +1,18 @@
 import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:memories/core/utils/error_messages.dart';
+import 'package:memories/core/utils/rust_bridge_init.dart';
 import 'package:memories/core/widgets/memories_dialog.dart';
-import 'package:memories/features/editor/data/ai_editor_service.dart';
 import 'package:memories/features/editor/data/editor_export_service.dart';
 import 'package:memories/features/editor/domain/edit_state.dart';
 import 'package:memories/features/editor/presentation/shader_image_preview.dart';
+import 'package:memories/src/rust/api/image_editor.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:photo_manager/photo_manager.dart';
 
@@ -38,10 +41,8 @@ class PhotoEditorPage extends ConsumerStatefulWidget {
 }
 
 class _PhotoEditorPageState extends ConsumerState<PhotoEditorPage> {
-  final AiEditorService _aiEditorService = AiEditorService();
-  final TextEditingController _removalPromptController =
-      TextEditingController();
-  final List<File> _aiTempFiles = [];
+  final List<File> _tempFiles = [];
+  final List<File> _fileHistory = [];
 
   PhotoEditState _editState = const PhotoEditState();
   _EditorToolTab _activeTab = _EditorToolTab.adjustments;
@@ -51,8 +52,13 @@ class _PhotoEditorPageState extends ConsumerState<PhotoEditorPage> {
   Size _imageSize = const Size(1, 1);
   bool _loadingFile = true;
   bool _saving = false;
-  bool _processingAi = false;
+  String _processingLabel = 'Procesando con motor Rust...';
   String? _fileError;
+
+  List<BrushStroke> _blurStrokes = [];
+  List<BrushStroke> _removalStrokes = [];
+  double _brushRadius = 0.065;
+  double _blurStrength = 14.0;
 
   @override
   void initState() {
@@ -62,8 +68,7 @@ class _PhotoEditorPageState extends ConsumerState<PhotoEditorPage> {
 
   @override
   void dispose() {
-    _removalPromptController.dispose();
-    for (final tempFile in _aiTempFiles) {
+    for (final tempFile in _tempFiles) {
       try {
         if (tempFile.existsSync()) {
           tempFile.deleteSync();
@@ -73,43 +78,151 @@ class _PhotoEditorPageState extends ConsumerState<PhotoEditorPage> {
     super.dispose();
   }
 
-  Future<void> _applyAiEffect(String prompt) async {
+  List<MaskStroke> _mapStrokesToRawImage(List<BrushStroke> strokes) {
+    final quarters = _editState.rotationQuarters % 4;
+    final rad = -(_editState.straightenDegrees * math.pi / 180.0);
+    final cosA = math.cos(rad);
+    final sinA = math.sin(rad);
+    final isSwapped = quarters.isOdd;
+    final rawW = _imageSize.width > 0 ? _imageSize.width : 1.0;
+    final rawH = _imageSize.height > 0 ? _imageSize.height : 1.0;
+    final orientedW = isSwapped ? rawH : rawW;
+    final orientedH = isSwapped ? rawW : rawH;
+    final hasStraighten = _editState.straightenDegrees.abs() > 0.05;
+
+    return strokes.map((stroke) {
+      final flat = Float32List(stroke.points.length * 2);
+      for (var i = 0; i < stroke.points.length; i++) {
+        var dx = stroke.points[i].dx;
+        var dy = stroke.points[i].dy;
+
+        if (hasStraighten) {
+          final cx = (dx - 0.5) * orientedW;
+          final cy = (dy - 0.5) * orientedH;
+          final rx = cx * cosA - cy * sinA;
+          final ry = cx * sinA + cy * cosA;
+          dx = (rx / orientedW + 0.5).clamp(0.0, 1.0);
+          dy = (ry / orientedH + 0.5).clamp(0.0, 1.0);
+        }
+
+        double rawX;
+        double rawY;
+        switch (quarters) {
+          case 1:
+            rawX = dy;
+            rawY = 1.0 - dx;
+          case 2:
+            rawX = 1.0 - dx;
+            rawY = 1.0 - dy;
+          case 3:
+            rawX = 1.0 - dy;
+            rawY = dx;
+          default:
+            rawX = dx;
+            rawY = dy;
+        }
+        flat[i * 2] = rawX.clamp(0.0, 1.0);
+        flat[i * 2 + 1] = rawY.clamp(0.0, 1.0);
+      }
+      return MaskStroke(points: flat, radius: stroke.radiusNormalized);
+    }).toList();
+  }
+
+  Future<void> _applySelectiveBlur() async {
     final file = _inputFile;
-    if (file == null || _saving) return;
+    if (file == null || _saving || _blurStrokes.isEmpty) return;
+
     setState(() {
       _saving = true;
-      _processingAi = true;
+      _processingLabel = 'Aplicando desenfoque...';
     });
-    try {
-      final result = await _aiEditorService.processImage(
-        imageFile: file,
-        prompt: prompt,
-      );
-      final tempDir = await getTemporaryDirectory();
-      final tempFile = File(
-        '${tempDir.path}/memories_ai_${DateTime.now().millisecondsSinceEpoch}.${result.extension}',
-      );
-      await tempFile.writeAsBytes(result.bytes);
-      _aiTempFiles.add(tempFile);
 
+    try {
+      await ensureRustInitialized();
+      final tempDir = await getTemporaryDirectory();
+      final ext = file.path.toLowerCase().endsWith('.png') ? 'png' : 'jpg';
+      final outPath =
+          '${tempDir.path}/memories_blur_${DateTime.now().millisecondsSinceEpoch}.$ext';
+
+      await applySelectiveBlur(
+        inputPath: file.path,
+        outputPath: outPath,
+        strokes: _mapStrokesToRawImage(_blurStrokes),
+        blurRadius: _blurStrength,
+        quality: 94,
+      );
+
+      final outFile = File(outPath);
+      _tempFiles.add(outFile);
       if (!mounted) return;
       setState(() {
-        _inputFile = tempFile;
+        _fileHistory.add(file);
+        _inputFile = outFile;
+        _blurStrokes = [];
         _saving = false;
-        _processingAi = false;
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() {
-        _saving = false;
-        _processingAi = false;
-      });
+      setState(() => _saving = false);
       showMemoriesDialog<void>(
         context: context,
-        title: 'Error de IA',
+        title: 'No se pudo desenfocar',
         message: friendlyErrorMessage(
           e,
-          fallback: 'No se pudo procesar la imagen con IA.',
+          fallback: 'No se pudo aplicar el desenfoque selectivo.',
+        ),
+        actions: [
+          MemoriesDialogAction(
+            label: 'Aceptar',
+            isPrimary: true,
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+        ],
+      );
+    }
+  }
+
+  Future<void> _applyObjectRemoval() async {
+    final file = _inputFile;
+    if (file == null || _saving || _removalStrokes.isEmpty) return;
+
+    setState(() {
+      _saving = true;
+      _processingLabel = 'Removiendo selección...';
+    });
+
+    try {
+      await ensureRustInitialized();
+      final tempDir = await getTemporaryDirectory();
+      final ext = file.path.toLowerCase().endsWith('.png') ? 'png' : 'jpg';
+      final outPath =
+          '${tempDir.path}/memories_inpaint_${DateTime.now().millisecondsSinceEpoch}.$ext';
+
+      await removeObjectInpaint(
+        inputPath: file.path,
+        outputPath: outPath,
+        strokes: _mapStrokesToRawImage(_removalStrokes),
+        quality: 94,
+      );
+
+      final outFile = File(outPath);
+      _tempFiles.add(outFile);
+      if (!mounted) return;
+      setState(() {
+        _fileHistory.add(file);
+        _inputFile = outFile;
+        _removalStrokes = [];
+        _saving = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      showMemoriesDialog<void>(
+        context: context,
+        title: 'No se pudo remover',
+        message: friendlyErrorMessage(
+          e,
+          fallback: 'No se pudo remover el objeto seleccionado.',
         ),
         actions: [
           MemoriesDialogAction(
@@ -219,7 +332,10 @@ class _PhotoEditorPageState extends ConsumerState<PhotoEditorPage> {
   Future<void> _executeExport({required bool overwriteOriginal}) async {
     final file = _inputFile;
     if (file == null) return;
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _processingLabel = 'Procesando con motor Rust...';
+    });
     try {
       await ref.read(editorExportServiceProvider).exportEdited(
         asset: widget.asset,
@@ -283,19 +399,88 @@ class _PhotoEditorPageState extends ConsumerState<PhotoEditorPage> {
                               ),
                             ),
                           )
-                        : ShaderImagePreview(
-                            imageFile: _inputFile!,
-                            editState: _editState,
-                            showCropOverlay: _activeTab == _EditorToolTab.crop,
-                            onImageLoaded: (size) => _imageSize = size,
-                            onCropRectChanged: (rect) {
-                              setState(() {
-                                _editState = _editState.copyWith(
-                                  cropPreset: CropPreset.free,
-                                  cropRect: rect,
-                                );
-                              });
-                            },
+                        : Stack(
+                            children: [
+                              Positioned.fill(
+                                child: ShaderImagePreview(
+                                  imageFile: _inputFile!,
+                                  editState: _editState,
+                                  showCropOverlay:
+                                      _activeTab == _EditorToolTab.crop,
+                                  showBrushOverlay:
+                                      _activeTab == _EditorToolTab.blur ||
+                                      _activeTab == _EditorToolTab.removal,
+                                  brushStrokes:
+                                      _activeTab == _EditorToolTab.blur
+                                      ? _blurStrokes
+                                      : _removalStrokes,
+                                  brushRadiusNormalized: _brushRadius,
+                                  onBrushStrokeAdded: (stroke) {
+                                    setState(() {
+                                      if (_activeTab == _EditorToolTab.blur) {
+                                        _blurStrokes = [
+                                          ..._blurStrokes,
+                                          stroke,
+                                        ];
+                                      } else if (_activeTab ==
+                                          _EditorToolTab.removal) {
+                                        _removalStrokes = [
+                                          ..._removalStrokes,
+                                          stroke,
+                                        ];
+                                      }
+                                    });
+                                  },
+                                  onImageLoaded: (size) => _imageSize = size,
+                                  onCropRectChanged: (rect) {
+                                    setState(() {
+                                      _editState = _editState.copyWith(
+                                        cropPreset: CropPreset.free,
+                                        cropRect: rect,
+                                      );
+                                    });
+                                  },
+                                ),
+                              ),
+                              if (_activeTab == _EditorToolTab.blur ||
+                                  _activeTab == _EditorToolTab.removal)
+                                Positioned(
+                                  top: 8,
+                                  left: 16,
+                                  right: 16,
+                                  child: IgnorePointer(
+                                    child: Center(
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 14,
+                                          vertical: 8,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xCC1C1C1E),
+                                          borderRadius: BorderRadius.circular(
+                                            16,
+                                          ),
+                                          border: Border.all(
+                                            color: const Color(0x44FF3B30),
+                                            width: 0.8,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          _activeTab == _EditorToolTab.blur
+                                              ? 'Selecciona con el dedo lo que quieres que se mantenga enfocado'
+                                              : 'Pinta con el dedo el objeto que quieres remover',
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(
+                                            color: Color(0xFFFFFFFF),
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                   ),
                 ),
@@ -327,9 +512,7 @@ class _PhotoEditorPageState extends ConsumerState<PhotoEditorPage> {
                         ),
                         const SizedBox(height: 12),
                         Text(
-                          _processingAi
-                              ? 'Procesando con IA...'
-                              : 'Procesando con motor Rust...',
+                          _processingLabel,
                           style: const TextStyle(
                             color: Color(0xFFFFFFFF),
                             fontSize: 14,
@@ -348,7 +531,7 @@ class _PhotoEditorPageState extends ConsumerState<PhotoEditorPage> {
   }
 
   Widget _buildTopBar() {
-    final hasAiChanges =
+    final hasFileChanges =
         _originalFile != null && _inputFile?.path != _originalFile?.path;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -363,13 +546,16 @@ class _PhotoEditorPageState extends ConsumerState<PhotoEditorPage> {
             ),
           ),
           const Spacer(),
-          if (_editState.isModified || hasAiChanges)
+          if (_editState.isModified || hasFileChanges)
             CupertinoButton(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
               onPressed: _saving
                   ? null
                   : () => setState(() {
                       _editState = const PhotoEditState();
+                      _blurStrokes = [];
+                      _removalStrokes = [];
+                      _fileHistory.clear();
                       if (_originalFile != null) {
                         _inputFile = _originalFile;
                       }
@@ -455,8 +641,8 @@ class _PhotoEditorPageState extends ConsumerState<PhotoEditorPage> {
               ),
               Expanded(
                 child: _ToolTabButton(
-                  icon: CupertinoIcons.trash,
-                  label: 'Eliminar',
+                  icon: CupertinoIcons.wand_stars,
+                  label: 'Remover',
                   selected: _activeTab == _EditorToolTab.removal,
                   onTap: () => setState(() => _activeTab = _EditorToolTab.removal),
                 ),
@@ -664,82 +850,162 @@ class _PhotoEditorPageState extends ConsumerState<PhotoEditorPage> {
     );
   }
 
-  Widget _buildBlurPanel() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 14),
-      child: CupertinoButton(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-        borderRadius: BorderRadius.circular(18),
-        color: const Color(0xFFFFFFFF),
-        onPressed: _saving
-            ? null
-            : () => _applyAiEffect(
-                'Aplica un desenfoque artístico natural (bokeh) únicamente al fondo de esta imagen, manteniendo al sujeto principal perfectamente enfocado y nítido.',
-              ),
-        child: const Text(
-          'Aplicar desenfoque',
-          style: TextStyle(
-            color: Color(0xFF000000),
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
+  Widget _buildBrushSlider({required String label, required double value, required double min, required double max, required ValueChanged<double> onChanged}) {
+    return Row(
+      children: [
+        SizedBox(
+          width: 78,
+          child: Text(
+            label,
+            style: const TextStyle(color: Color(0xFF8E8E93), fontSize: 12.5),
           ),
         ),
-      ),
+        Expanded(
+          child: SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              trackHeight: 2,
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+            ),
+            child: Slider(
+              value: value.clamp(min, max),
+              min: min,
+              max: max,
+              activeColor: const Color(0xFFFFFFFF),
+              inactiveColor: const Color(0xFF2C2C2E),
+              onChanged: onChanged,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBrushActionRow({
+    required bool hasStrokes,
+    required String applyLabel,
+    required VoidCallback onUndoStroke,
+    required VoidCallback onClearStrokes,
+    required VoidCallback onApply,
+  }) {
+    final canUndoFile = !hasStrokes && _fileHistory.isNotEmpty;
+    return Row(
+      children: [
+        CupertinoButton(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          color: const Color(0xFF1C1C1E),
+          borderRadius: BorderRadius.circular(16),
+          onPressed: (_saving || (!hasStrokes && !canUndoFile))
+              ? null
+              : () {
+                  HapticFeedback.selectionClick();
+                  if (hasStrokes) {
+                    onUndoStroke();
+                  } else if (canUndoFile) {
+                    setState(() {
+                      _inputFile = _fileHistory.removeLast();
+                    });
+                  }
+                },
+          child: const Text(
+            'Deshacer',
+            style: TextStyle(color: Color(0xFFFFFFFF), fontSize: 13),
+          ),
+        ),
+        const SizedBox(width: 8),
+        CupertinoButton(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          color: const Color(0xFF1C1C1E),
+          borderRadius: BorderRadius.circular(16),
+          onPressed: (_saving || !hasStrokes)
+              ? null
+              : () {
+                  HapticFeedback.selectionClick();
+                  onClearStrokes();
+                },
+          child: const Text(
+            'Limpiar',
+            style: TextStyle(color: Color(0xFFFFFFFF), fontSize: 13),
+          ),
+        ),
+        const Spacer(),
+        CupertinoButton(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+          borderRadius: BorderRadius.circular(18),
+          color: const Color(0xFFFFFFFF),
+          disabledColor: const Color(0xFF2C2C2E),
+          onPressed: (_saving || !hasStrokes) ? null : onApply,
+          child: Text(
+            applyLabel,
+            style: TextStyle(
+              color: hasStrokes
+                  ? const Color(0xFF000000)
+                  : const Color(0xFF8E8E93),
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBlurPanel() {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _buildBrushSlider(
+          label: 'Pincel',
+          value: _brushRadius,
+          min: 0.02,
+          max: 0.15,
+          onChanged: (v) => setState(() => _brushRadius = v),
+        ),
+        _buildBrushSlider(
+          label: 'Desenfoque',
+          value: _blurStrength,
+          min: 4.0,
+          max: 28.0,
+          onChanged: (v) => setState(() => _blurStrength = v),
+        ),
+        const SizedBox(height: 6),
+        _buildBrushActionRow(
+          hasStrokes: _blurStrokes.isNotEmpty,
+          applyLabel: 'Aplicar desenfoque',
+          onUndoStroke: () => setState(() {
+            _blurStrokes = _blurStrokes.sublist(0, _blurStrokes.length - 1);
+          }),
+          onClearStrokes: () => setState(() => _blurStrokes = []),
+          onApply: _applySelectiveBlur,
+        ),
+      ],
     );
   }
 
   Widget _buildRemovalPanel() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          CupertinoTextField(
-            controller: _removalPromptController,
-            placeholder: 'Describe qué eliminar (opcional)...',
-            placeholderStyle: const TextStyle(
-              color: Color(0xFF8E8E93),
-              fontSize: 13.5,
-            ),
-            style: const TextStyle(
-              color: Color(0xFFFFFFFF),
-              fontSize: 13.5,
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: const Color(0xFF1C1C1E),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: const Color(0xFF2C2C2E),
-                width: 0.5,
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          CupertinoButton(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-            borderRadius: BorderRadius.circular(18),
-            color: const Color(0xFFFFFFFF),
-            onPressed: _saving
-                ? null
-                : () {
-                    final target = _removalPromptController.text.trim();
-                    final prompt = target.isEmpty
-                        ? 'Elimina los objetos no deseados o distracciones del fondo de esta imagen y completa el fondo de manera natural y coherente.'
-                        : 'Elimina "$target" de esta imagen y completa el fondo de manera natural y coherente manteniendo intacto el resto de la foto.';
-                    _applyAiEffect(prompt);
-                  },
-            child: const Text(
-              'Eliminar objetos',
-              style: TextStyle(
-                color: Color(0xFF000000),
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
-      ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _buildBrushSlider(
+          label: 'Pincel',
+          value: _brushRadius,
+          min: 0.02,
+          max: 0.15,
+          onChanged: (v) => setState(() => _brushRadius = v),
+        ),
+        const SizedBox(height: 8),
+        _buildBrushActionRow(
+          hasStrokes: _removalStrokes.isNotEmpty,
+          applyLabel: 'Remover objeto',
+          onUndoStroke: () => setState(() {
+            _removalStrokes = _removalStrokes.sublist(
+              0,
+              _removalStrokes.length - 1,
+            );
+          }),
+          onClearStrokes: () => setState(() => _removalStrokes = []),
+          onApply: _applyObjectRemoval,
+        ),
+      ],
     );
   }
 }
