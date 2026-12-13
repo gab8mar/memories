@@ -237,6 +237,10 @@ class MainActivity : FlutterActivity() {
                     result.success(granted)
                 }
 
+                "requiresSystemDeletePrompt" -> {
+                    result.success(Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+                }
+
                 else -> result.notImplemented()
             }
         }
