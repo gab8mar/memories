@@ -6,12 +6,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:memories/core/utils/error_messages.dart';
 import 'package:memories/core/widgets/memories_dialog.dart';
+import 'package:memories/features/editor/data/ai_editor_service.dart';
 import 'package:memories/features/editor/data/editor_export_service.dart';
 import 'package:memories/features/editor/domain/edit_state.dart';
 import 'package:memories/features/editor/presentation/shader_image_preview.dart';
 import 'package:photo_manager/photo_manager.dart';
 
-enum _EditorToolTab { adjustments, crop, rotate }
+enum _EditorToolTab { adjustments, crop, rotate, blur, removal }
 
 enum _AdjustmentParam {
   brightness('Brillo', -1.0, 1.0),
@@ -36,6 +37,44 @@ class PhotoEditorPage extends ConsumerStatefulWidget {
 }
 
 class _PhotoEditorPageState extends ConsumerState<PhotoEditorPage> {
+  final AiEditorService _aiEditorService = AiEditorService();
+
+  Future<void> _applyAiEffect(String prompt) async {
+    final file = _inputFile;
+    if (file == null || _saving) return;
+    setState(() => _saving = true);
+    try {
+      final processedBytes = await _aiEditorService.processImage(
+        imageFile: file,
+        prompt: prompt,
+      );
+      final tempFile = File(
+        '${file.parent.path}/edited_${DateTime.now().millisecondsSinceEpoch}.jpg',
+      );
+      await tempFile.writeAsBytes(processedBytes);
+
+      setState(() {
+        _inputFile = tempFile;
+        _saving = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      showMemoriesDialog<void>(
+        context: context,
+        title: 'Error de IA',
+        message: 'No se pudo procesar la imagen: $e',
+        actions: [
+          MemoriesDialogAction(
+            label: 'Aceptar',
+            isPrimary: true,
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+        ],
+      );
+    }
+  }
+
   PhotoEditState _editState = const PhotoEditState();
   _EditorToolTab _activeTab = _EditorToolTab.adjustments;
   _AdjustmentParam _activeParam = _AdjustmentParam.brightness;
@@ -330,6 +369,8 @@ class _PhotoEditorPageState extends ConsumerState<PhotoEditorPage> {
           if (_activeTab == _EditorToolTab.adjustments) _buildAdjustmentsPanel(),
           if (_activeTab == _EditorToolTab.crop) _buildCropPanel(),
           if (_activeTab == _EditorToolTab.rotate) _buildRotatePanel(),
+          if (_activeTab == _EditorToolTab.blur) _buildBlurPanel(),
+          if (_activeTab == _EditorToolTab.removal) _buildRemovalPanel(),
           const SizedBox(height: 12),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -353,6 +394,18 @@ class _PhotoEditorPageState extends ConsumerState<PhotoEditorPage> {
                 label: 'Rotación',
                 selected: _activeTab == _EditorToolTab.rotate,
                 onTap: () => setState(() => _activeTab = _EditorToolTab.rotate),
+              ),
+              _ToolTabButton(
+                icon: CupertinoIcons.drop_fill,
+                label: 'Desenfocar',
+                selected: _activeTab == _EditorToolTab.blur,
+                onTap: () => setState(() => _activeTab = _EditorToolTab.blur),
+              ),
+              _ToolTabButton(
+                icon: CupertinoIcons.trash,
+                label: 'Eliminar',
+                selected: _activeTab == _EditorToolTab.removal,
+                onTap: () => setState(() => _activeTab = _EditorToolTab.removal),
               ),
             ],
           ),
@@ -554,6 +607,28 @@ class _PhotoEditorPageState extends ConsumerState<PhotoEditorPage> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildBlurPanel() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      child: CupertinoButton(
+        onPressed: () => _applyAiEffect('Aplica un desenfoque artístico al fondo de esta imagen.'),
+        color: const Color(0xFFFFFFFF),
+        child: const Text('Aplicar desenfoque'),
+      ),
+    );
+  }
+
+  Widget _buildRemovalPanel() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      child: CupertinoButton(
+        onPressed: () => _applyAiEffect('Elimina los objetos no deseados de esta imagen y completa el fondo de manera coherente.'),
+        color: const Color(0xFFFFFFFF),
+        child: const Text('Eliminar objetos'),
+      ),
     );
   }
 }
