@@ -7,8 +7,9 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `apply_crop`, `apply_rotation_quarters`, `apply_tone_adjustments`, `apply_unsharp`, `rotate_bilinear`, `save_output`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `apply_crop`, `apply_rotation_quarters`, `apply_tone_adjustments`, `apply_unsharp`, `box_blur_mask`, `box_blur_rgb_horiz`, `box_blur_rgb_vert`, `box_blur_rgba`, `dilate_binary_mask`, `downsample_roi`, `gen_range`, `harmonic_diffusion`, `hole_max_dimension`, `inpaint_multiscale`, `next_u64`, `paint_capsule_segment`, `patch_ssd`, `patchmatch_refine`, `rasterize_mask`, `rotate_bilinear`, `save_output`, `upsample_rgb_bilinear`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `PyramidLevel`, `XorShift64`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `fmt`, `fmt`
 
 String engineVersion() =>
     RustLib.instance.api.crateApiImageEditorEngineVersion();
@@ -21,6 +22,32 @@ Future<String> processAndExportImage({
   inputPath: inputPath,
   outputPath: outputPath,
   params: params,
+);
+
+Future<String> applySelectiveBlur({
+  required String inputPath,
+  required String outputPath,
+  required List<MaskStroke> strokes,
+  required double blurRadius,
+  required int quality,
+}) => RustLib.instance.api.crateApiImageEditorApplySelectiveBlur(
+  inputPath: inputPath,
+  outputPath: outputPath,
+  strokes: strokes,
+  blurRadius: blurRadius,
+  quality: quality,
+);
+
+Future<String> removeObjectInpaint({
+  required String inputPath,
+  required String outputPath,
+  required List<MaskStroke> strokes,
+  required int quality,
+}) => RustLib.instance.api.crateApiImageEditorRemoveObjectInpaint(
+  inputPath: inputPath,
+  outputPath: outputPath,
+  strokes: strokes,
+  quality: quality,
 );
 
 class EditParams {
@@ -80,4 +107,25 @@ class EditParams {
           cropW == other.cropW &&
           cropH == other.cropH &&
           quality == other.quality;
+}
+
+class MaskStroke {
+  /// Flat normalized [0.0..1.0] coordinates in raw image space: [x0, y0, x1, y1, ...]
+  final Float32List points;
+
+  /// Brush radius as a fraction of min(width, height).
+  final double radius;
+
+  const MaskStroke({required this.points, required this.radius});
+
+  @override
+  int get hashCode => points.hashCode ^ radius.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MaskStroke &&
+          runtimeType == other.runtimeType &&
+          points == other.points &&
+          radius == other.radius;
 }
