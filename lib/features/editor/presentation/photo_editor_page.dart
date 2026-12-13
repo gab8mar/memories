@@ -377,6 +377,37 @@ class _PhotoEditorPageState extends ConsumerState<PhotoEditorPage> {
             Column(
               children: [
                 _buildTopBar(),
+                if (_activeTab == _EditorToolTab.blur ||
+                    _activeTab == _EditorToolTab.removal)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 2),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF1C1C1E),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: const Color(0x44FF3B30),
+                          width: 0.8,
+                        ),
+                      ),
+                      child: Text(
+                        _activeTab == _EditorToolTab.blur
+                            ? 'Pinta con el dedo lo que quieres desenfocar'
+                            : 'Pinta con el dedo el objeto que quieres remover',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Color(0xFFFFFFFF),
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ),
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
@@ -399,88 +430,39 @@ class _PhotoEditorPageState extends ConsumerState<PhotoEditorPage> {
                               ),
                             ),
                           )
-                        : Stack(
-                            children: [
-                              Positioned.fill(
-                                child: ShaderImagePreview(
-                                  imageFile: _inputFile!,
-                                  editState: _editState,
-                                  showCropOverlay:
-                                      _activeTab == _EditorToolTab.crop,
-                                  showBrushOverlay:
-                                      _activeTab == _EditorToolTab.blur ||
-                                      _activeTab == _EditorToolTab.removal,
-                                  brushStrokes:
-                                      _activeTab == _EditorToolTab.blur
-                                      ? _blurStrokes
-                                      : _removalStrokes,
-                                  brushRadiusNormalized: _brushRadius,
-                                  onBrushStrokeAdded: (stroke) {
-                                    setState(() {
-                                      if (_activeTab == _EditorToolTab.blur) {
-                                        _blurStrokes = [
-                                          ..._blurStrokes,
-                                          stroke,
-                                        ];
-                                      } else if (_activeTab ==
-                                          _EditorToolTab.removal) {
-                                        _removalStrokes = [
-                                          ..._removalStrokes,
-                                          stroke,
-                                        ];
-                                      }
-                                    });
-                                  },
-                                  onImageLoaded: (size) => _imageSize = size,
-                                  onCropRectChanged: (rect) {
-                                    setState(() {
-                                      _editState = _editState.copyWith(
-                                        cropPreset: CropPreset.free,
-                                        cropRect: rect,
-                                      );
-                                    });
-                                  },
-                                ),
-                              ),
-                              if (_activeTab == _EditorToolTab.blur ||
-                                  _activeTab == _EditorToolTab.removal)
-                                Positioned(
-                                  top: 8,
-                                  left: 16,
-                                  right: 16,
-                                  child: IgnorePointer(
-                                    child: Center(
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 14,
-                                          vertical: 8,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: const Color(0xCC1C1C1E),
-                                          borderRadius: BorderRadius.circular(
-                                            16,
-                                          ),
-                                          border: Border.all(
-                                            color: const Color(0x44FF3B30),
-                                            width: 0.8,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          _activeTab == _EditorToolTab.blur
-                                              ? 'Selecciona con el dedo lo que quieres que se mantenga enfocado'
-                                              : 'Pinta con el dedo el objeto que quieres remover',
-                                          textAlign: TextAlign.center,
-                                          style: const TextStyle(
-                                            color: Color(0xFFFFFFFF),
-                                            fontSize: 12.5,
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                            ],
+                        : ShaderImagePreview(
+                            imageFile: _inputFile!,
+                            editState: _editState,
+                            showCropOverlay: _activeTab == _EditorToolTab.crop,
+                            showBrushOverlay:
+                                _activeTab == _EditorToolTab.blur ||
+                                _activeTab == _EditorToolTab.removal,
+                            brushStrokes: _activeTab == _EditorToolTab.blur
+                                ? _blurStrokes
+                                : _removalStrokes,
+                            brushRadiusNormalized: _brushRadius,
+                            onBrushStrokeAdded: (stroke) {
+                              setState(() {
+                                if (_activeTab == _EditorToolTab.blur) {
+                                  _blurStrokes = [..._blurStrokes, stroke];
+                                } else if (_activeTab ==
+                                    _EditorToolTab.removal) {
+                                  _removalStrokes = [
+                                    ..._removalStrokes,
+                                    stroke,
+                                  ];
+                                }
+                              });
+                            },
+                            onImageLoaded: (size) => _imageSize = size,
+                            onCropRectChanged: (rect) {
+                              setState(() {
+                                _editState = _editState.copyWith(
+                                  cropPreset: CropPreset.free,
+                                  cropRect: rect,
+                                );
+                              });
+                            },
                           ),
                   ),
                 ),

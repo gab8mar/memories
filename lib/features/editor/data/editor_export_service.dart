@@ -62,8 +62,8 @@ class EditorExportService {
           return asset;
         }
         // Fallback when Scoped Storage blocks direct overwrite on Android 11+.
-        final saved = await PhotoManager.editor.saveImageWithPath(
-          tempOutPath,
+        final saved = await _saveImageSafely(
+          tempOutPath: tempOutPath,
           title: asset.title ?? 'IMG_edited_$ts.$ext',
           relativePath: asset.relativePath,
           creationDate: asset.createDateTime,
@@ -73,8 +73,8 @@ class EditorExportService {
       }
 
       final baseTitle = _buildEditedTitle(asset.title, ts, ext);
-      return await PhotoManager.editor.saveImageWithPath(
-        tempOutPath,
+      return await _saveImageSafely(
+        tempOutPath: tempOutPath,
         title: baseTitle,
         relativePath: asset.relativePath,
         creationDate: asset.createDateTime,
@@ -85,6 +85,56 @@ class EditorExportService {
         await tempFile.delete();
       }
     }
+  }
+
+  String _sanitizeRelativePath(String? raw) {
+    final trimmed = (raw ?? '').trim().replaceAll(RegExp(r'^/+|/+$'), '');
+    final lower = trimmed.toLowerCase();
+    if (lower == 'dcim' ||
+        lower.startsWith('dcim/') ||
+        lower == 'pictures' ||
+        lower.startsWith('pictures/')) {
+      return trimmed;
+    }
+    return 'Pictures/Memories';
+  }
+
+  Future<AssetEntity> _saveImageSafely({
+    required String tempOutPath,
+    required String title,
+    required String? relativePath,
+    required DateTime creationDate,
+  }) async {
+    final safeRel = _sanitizeRelativePath(relativePath);
+    try {
+      final saved = await PhotoManager.editor.saveImageWithPath(
+        tempOutPath,
+        title: title,
+        relativePath: safeRel,
+        creationDate: creationDate,
+      );
+      return saved;
+    } catch (_) {
+      // Fallback for Android Scoped Storage relativePath restrictions or MediaStore quirks.
+    }
+
+    final bytes = await File(tempOutPath).readAsBytes();
+    try {
+      return await PhotoManager.editor.saveImage(
+        bytes,
+        filename: title,
+        title: title,
+        relativePath: 'Pictures/Memories',
+      );
+    } catch (_) {
+      // Final fallback letting MediaStore pick default Pictures directory.
+    }
+
+    return await PhotoManager.editor.saveImage(
+      bytes,
+      filename: title,
+      title: title,
+    );
   }
 
   String _buildEditedTitle(String? originalTitle, int ts, String ext) {

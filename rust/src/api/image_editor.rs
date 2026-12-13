@@ -108,7 +108,7 @@ pub fn apply_selective_blur(
         let inv = 1.0 - m;
         let idx = i * 4;
         for c in 0..3 {
-            let v = sharp_raw[idx + c] as f32 * m + blur_raw[idx + c] as f32 * inv;
+            let v = blur_raw[idx + c] as f32 * m + sharp_raw[idx + c] as f32 * inv;
             out_raw[idx + c] = v.round().clamp(0.0, 255.0) as u8;
         }
         out_raw[idx + 3] = sharp_raw[idx + 3];
@@ -134,7 +134,7 @@ pub fn remove_object_inpaint(
     }
 
     let raw_mask = rasterize_mask(w, h, &strokes);
-    let dilate_r = (w.min(h) / 250).clamp(2, 6) as i32;
+    let dilate_r = (w.min(h) / 300).clamp(2, 5) as i32;
     let binary = dilate_binary_mask(&raw_mask, w as usize, h as usize, dilate_r);
 
     let mut min_x = w as usize;
@@ -170,7 +170,7 @@ pub fn remove_object_inpaint(
 
     let hole_w = max_x - min_x + 1;
     let hole_h = max_y - min_y + 1;
-    let margin = hole_w.max(hole_h).max(64).min(240);
+    let margin = hole_w.max(hole_h).clamp(48, 120);
 
     let roi_x0 = min_x.saturating_sub(margin);
     let roi_y0 = min_y.saturating_sub(margin);
@@ -194,17 +194,17 @@ pub fn remove_object_inpaint(
         }
     }
 
-    const MAX_WORK_DIM: usize = 768;
+    const MAX_WORK_DIM: usize = 512;
     let max_side = roi_w.max(roi_h);
     let filled_roi_rgb = if max_side > MAX_WORK_DIM {
         let scale = MAX_WORK_DIM as f32 / max_side as f32;
         let work_w = ((roi_w as f32 * scale).round() as usize).max(16);
         let work_h = ((roi_h as f32 * scale).round() as usize).max(16);
         let (work_rgb, work_mask) = downsample_roi(&roi_rgb, &roi_mask, roi_w, roi_h, work_w, work_h);
-        let filled_work = inpaint_multiscale(&work_rgb, &work_mask, work_w, work_h);
+        let filled_work = inpaint_criminisi(&work_rgb, &work_mask, work_w, work_h);
         upsample_rgb_bilinear(&filled_work, work_w, work_h, roi_w, roi_h)
     } else {
-        inpaint_multiscale(&roi_rgb, &roi_mask, roi_w, roi_h)
+        inpaint_criminisi(&roi_rgb, &roi_mask, roi_w, roi_h)
     };
 
     // Feather only the boundary of the dilated mask inside the ROI for seamless blending.
@@ -594,97 +594,355 @@ fn upsample_rgb_bilinear(src: &[f32], sw: usize, sh: usize, dw: usize, dh: usize
     out
 }
 
-fn hole_max_dimension(mask: &[bool], w: usize, h: usize) -> usize {
-    let mut min_x = w;
-    let mut min_y = h;
-    let mut max_x = 0usize;
-    let mut max_y = 0usize;
-    let mut any = false;
-    for y in 0..h {
-        for x in 0..w {
-            if mask[y * w + x] {
-                any = true;
-                min_x = min_x.min(x);
-                max_x = max_x.max(x);
-                min_y = min_y.min(y);
-                max_y = max_y.max(y);
+fn inpaint_criminisi(rgb: &[f32], mask: &[bool], w: usize, h: usize) -> Vec<f32> {
+    const PR: isize = 4; // 9x9 patch
+    let mut work_rgb = rgb.to_vec();
+    let total = w * h;
+    if total == 0 || w <= (PR as usize * 2 + 2) || h <= (PR as usize * 2 + 2) {
+        harmonic_diffusion(&mut work_rgb, mask, w, h, 60);
+        return work_rgb;
+    }
+
+    let orig_known: Vec<bool> = mask.iter().map(|&m| !m).collect();
+    let mut filled = orig_known.clone();
+    let mut confidence: Vec<f32> = filled.iter().map(|&f| if f { 1.0 } else { 0.0 }).collect();
+
+    let min_c = PR as usize;
+    let max_x = w - 1 - PR as usize;
+    let max_y = h - 1 - PR as usize;
+
+    let mut valid_src = vec![false; total];
+    let mut valid_list: Vec<(usize, usize)> = Vec::new();
+    for y in min_c..=max_y {
+        for x in min_c..=max_x {
+            let mut ok = true;
+            'src_check: for dy in -PR..=PR {
+                let sy = (y as isize + dy) as usize;
+                for dx in -PR..=PR {
+                    let sx = (x as isize + dx) as usize;
+                    if !orig_known[sy * w + sx] {
+                        ok = false;
+                        break 'src_check;
+                    }
+                }
+            }
+            if ok {
+                valid_src[y * w + x] = true;
+                valid_list.push((x, y));
             }
         }
     }
-    if !any {
-        0
-    } else {
-        (max_x - min_x + 1).max(max_y - min_y + 1)
-    }
-}
 
-struct PyramidLevel {
-    w: usize,
-    h: usize,
-    rgb: Vec<f32>,
-    mask: Vec<bool>,
-}
-
-fn inpaint_multiscale(rgb: &[f32], mask: &[bool], w: usize, h: usize) -> Vec<f32> {
-    let mut levels = vec![PyramidLevel {
-        w,
-        h,
-        rgb: rgb.to_vec(),
-        mask: mask.to_vec(),
-    }];
-
-    while levels.len() < 6 {
-        let prev = levels.last().unwrap();
-        let hole_dim = hole_max_dimension(&prev.mask, prev.w, prev.h);
-        if hole_dim <= 20 || prev.w.min(prev.h) <= 32 {
-            break;
-        }
-        let nw = (prev.w / 2).max(16);
-        let nh = (prev.h / 2).max(16);
-        let (nrgb, nmask) = downsample_roi(&prev.rgb, &prev.mask, prev.w, prev.h, nw, nh);
-        if hole_max_dimension(&nmask, nw, nh) == 0 {
-            break;
-        }
-        levels.push(PyramidLevel {
-            w: nw,
-            h: nh,
-            rgb: nrgb,
-            mask: nmask,
-        });
+    if valid_list.is_empty() {
+        harmonic_diffusion(&mut work_rgb, mask, w, h, 60);
+        return work_rgb;
     }
 
-    let coarsest_idx = levels.len() - 1;
-    for idx in (0..=coarsest_idx).rev() {
-        if idx == coarsest_idx {
-            let level = &mut levels[idx];
-            harmonic_diffusion(&mut level.rgb, &level.mask, level.w, level.h, 80);
-        } else {
-            let upsampled = {
-                let coarser = &levels[idx + 1];
-                upsample_rgb_bilinear(
-                    &coarser.rgb,
-                    coarser.w,
-                    coarser.h,
-                    levels[idx].w,
-                    levels[idx].h,
-                )
-            };
-            let level = &mut levels[idx];
-            for i in 0..(level.w * level.h) {
-                if level.mask[i] {
-                    level.rgb[i * 3] = upsampled[i * 3];
-                    level.rgb[i * 3 + 1] = upsampled[i * 3 + 1];
-                    level.rgb[i * 3 + 2] = upsampled[i * 3 + 2];
+    let luma_at = |buf: &[f32], x: usize, y: usize| -> f32 {
+        let idx = (y * w + x) * 3;
+        0.299 * buf[idx] + 0.587 * buf[idx + 1] + 0.114 * buf[idx + 2]
+    };
+
+    let mut front: Vec<(usize, usize)> = Vec::new();
+    let max_iters = total + 16;
+
+    for _iter in 0..max_iters {
+        front.clear();
+        for y in 0..h {
+            for x in 0..w {
+                let idx = y * w + x;
+                if filled[idx] {
+                    continue;
+                }
+                let has_filled_neighbor = (x > 0 && filled[idx - 1])
+                    || (x + 1 < w && filled[idx + 1])
+                    || (y > 0 && filled[idx - w])
+                    || (y + 1 < h && filled[idx + w]);
+                if has_filled_neighbor {
+                    front.push((x, y));
                 }
             }
         }
 
-        let level = &mut levels[idx];
-        let em_passes = if idx == 0 { 1 } else { 2 };
-        patchmatch_refine(&mut level.rgb, &level.mask, level.w, level.h, em_passes);
+        if front.is_empty() {
+            break;
+        }
+
+        let mut best_p = front[0];
+        let mut best_prio = -1.0f32;
+        let mut best_conf = 0.0f32;
+
+        for &(px, py) in &front {
+            let mut conf_sum = 0.0f32;
+            let mut patch_area = 0.0f32;
+            for dy in -PR..=PR {
+                let yy = py as isize + dy;
+                if yy < 0 || yy >= h as isize {
+                    continue;
+                }
+                for dx in -PR..=PR {
+                    let xx = px as isize + dx;
+                    if xx < 0 || xx >= w as isize {
+                        continue;
+                    }
+                    patch_area += 1.0;
+                    let nidx = yy as usize * w + xx as usize;
+                    if filled[nidx] {
+                        conf_sum += confidence[nidx];
+                    }
+                }
+            }
+            let c_term = if patch_area > 0.0 {
+                conf_sum / patch_area
+            } else {
+                0.0
+            };
+
+            // Boundary normal from Sobel gradient of `filled` indicator.
+            let sample_f = |sx: isize, sy: isize| -> f32 {
+                let cx = sx.clamp(0, w as isize - 1) as usize;
+                let cy = sy.clamp(0, h as isize - 1) as usize;
+                if filled[cy * w + cx] { 1.0 } else { 0.0 }
+            };
+            let px_i = px as isize;
+            let py_i = py as isize;
+            let nx_raw = (sample_f(px_i + 1, py_i - 1)
+                + 2.0 * sample_f(px_i + 1, py_i)
+                + sample_f(px_i + 1, py_i + 1))
+                - (sample_f(px_i - 1, py_i - 1)
+                    + 2.0 * sample_f(px_i - 1, py_i)
+                    + sample_f(px_i - 1, py_i + 1));
+            let ny_raw = (sample_f(px_i - 1, py_i + 1)
+                + 2.0 * sample_f(px_i, py_i + 1)
+                + sample_f(px_i + 1, py_i + 1))
+                - (sample_f(px_i - 1, py_i - 1)
+                    + 2.0 * sample_f(px_i, py_i - 1)
+                    + sample_f(px_i + 1, py_i - 1));
+            let n_len = (nx_raw * nx_raw + ny_raw * ny_raw).sqrt();
+            let (nx, ny) = if n_len > 1e-5 {
+                (nx_raw / n_len, ny_raw / n_len)
+            } else {
+                (0.0, 0.0)
+            };
+
+            // Max luminance gradient among filled pixels in 3x3 neighborhood.
+            let mut max_grad_sq = -1.0f32;
+            let mut iso_x = 0.0f32;
+            let mut iso_y = 0.0f32;
+            for oy in -1isize..=1 {
+                let yy = py_i + oy;
+                if yy < 1 || yy >= h as isize - 1 {
+                    continue;
+                }
+                for ox in -1isize..=1 {
+                    let xx = px_i + ox;
+                    if xx < 1 || xx >= w as isize - 1 {
+                        continue;
+                    }
+                    let xu = xx as usize;
+                    let yu = yy as usize;
+                    if !filled[yu * w + xu] {
+                        continue;
+                    }
+                    if !(filled[yu * w + (xu - 1)]
+                        && filled[yu * w + (xu + 1)]
+                        && filled[(yu - 1) * w + xu]
+                        && filled[(yu + 1) * w + xu])
+                    {
+                        continue;
+                    }
+                    let gx = 0.5 * (luma_at(&work_rgb, xu + 1, yu) - luma_at(&work_rgb, xu - 1, yu));
+                    let gy = 0.5 * (luma_at(&work_rgb, xu, yu + 1) - luma_at(&work_rgb, xu, yu - 1));
+                    let g_sq = gx * gx + gy * gy;
+                    if g_sq > max_grad_sq {
+                        max_grad_sq = g_sq;
+                        // Isophote vector is perpendicular to gradient: (-gy, gx).
+                        iso_x = -gy;
+                        iso_y = gx;
+                    }
+                }
+            }
+
+            let d_term = ((iso_x * nx + iso_y * ny).abs() / 255.0) + 0.05;
+            let prio = c_term * d_term;
+            if prio > best_prio {
+                best_prio = prio;
+                best_p = (px, py);
+                best_conf = c_term;
+            }
+        }
+
+        let (px, py) = best_p;
+        let eval_candidate = |qx: usize, qy: usize| -> f32 {
+            let mut ssd = 0.0f32;
+            let mut count = 0.0f32;
+            for dy in -PR..=PR {
+                let ty = py as isize + dy;
+                if ty < 0 || ty >= h as isize {
+                    continue;
+                }
+                let sy = (qy as isize + dy) as usize;
+                for dx in -PR..=PR {
+                    let tx = px as isize + dx;
+                    if tx < 0 || tx >= w as isize {
+                        continue;
+                    }
+                    let tidx = ty as usize * w + tx as usize;
+                    if !filled[tidx] {
+                        continue;
+                    }
+                    let sx = (qx as isize + dx) as usize;
+                    let sidx = (sy * w + sx) * 3;
+                    let d0 = work_rgb[tidx * 3] - work_rgb[sidx];
+                    let d1 = work_rgb[tidx * 3 + 1] - work_rgb[sidx + 1];
+                    let d2 = work_rgb[tidx * 3 + 2] - work_rgb[sidx + 2];
+                    ssd += d0 * d0 + d1 * d1 + d2 * d2;
+                    count += 1.0;
+                }
+            }
+            let mean_ssd = if count > 0.0 { ssd / count } else { 1e9 };
+            let dx_dist = qx as f32 - px as f32;
+            let dy_dist = qy as f32 - py as f32;
+            mean_ssd + 0.08 * (dx_dist * dx_dist + dy_dist * dy_dist)
+        };
+
+        let mut best_q = valid_list[0];
+        let mut best_cost = f32::INFINITY;
+        let mut found_local = false;
+
+        let win_x0 = px.saturating_sub(56).max(min_c);
+        let win_x1 = (px + 56).min(max_x);
+        let win_y0 = py.saturating_sub(56).max(min_c);
+        let win_y1 = (py + 56).min(max_y);
+
+        let mut qy = win_y0;
+        while qy <= win_y1 {
+            let mut qx = win_x0;
+            while qx <= win_x1 {
+                if valid_src[qy * w + qx] {
+                    found_local = true;
+                    let cost = eval_candidate(qx, qy);
+                    if cost < best_cost {
+                        best_cost = cost;
+                        best_q = (qx, qy);
+                    }
+                }
+                qx += 2;
+            }
+            qy += 2;
+        }
+
+        if !found_local {
+            let mut gy = min_c;
+            while gy <= max_y {
+                let mut gx = min_c;
+                while gx <= max_x {
+                    if valid_src[gy * w + gx] {
+                        let cost = eval_candidate(gx, gy);
+                        if cost < best_cost {
+                            best_cost = cost;
+                            best_q = (gx, gy);
+                        }
+                    }
+                    gx += 2;
+                }
+                gy += 2;
+            }
+        }
+
+        if best_cost.is_infinite() {
+            for &(gx, gy) in &valid_list {
+                let cost = eval_candidate(gx, gy);
+                if cost < best_cost {
+                    best_cost = cost;
+                    best_q = (gx, gy);
+                }
+            }
+        }
+
+        // Refine around best_q at stride 1.
+        let (rx0, ry0) = best_q;
+        let ref_x0 = rx0.saturating_sub(2).max(min_c);
+        let ref_x1 = (rx0 + 2).min(max_x);
+        let ref_y0 = ry0.saturating_sub(2).max(min_c);
+        let ref_y1 = (ry0 + 2).min(max_y);
+        for sy in ref_y0..=ref_y1 {
+            for sx in ref_x0..=ref_x1 {
+                if valid_src[sy * w + sx] {
+                    let cost = eval_candidate(sx, sy);
+                    if cost < best_cost {
+                        best_cost = cost;
+                        best_q = (sx, sy);
+                    }
+                }
+            }
+        }
+
+        // Gentle 25% clamped color-mean adjustment over overlap pixels.
+        let (qx, qy) = best_q;
+        let mut overlap_diff = [0.0f32; 3];
+        let mut overlap_count = 0.0f32;
+        for dy in -PR..=PR {
+            let ty = py as isize + dy;
+            if ty < 0 || ty >= h as isize {
+                continue;
+            }
+            let sy = (qy as isize + dy) as usize;
+            for dx in -PR..=PR {
+                let tx = px as isize + dx;
+                if tx < 0 || tx >= w as isize {
+                    continue;
+                }
+                let tidx = ty as usize * w + tx as usize;
+                if !filled[tidx] {
+                    continue;
+                }
+                let sx = (qx as isize + dx) as usize;
+                let sidx = (sy * w + sx) * 3;
+                overlap_diff[0] += work_rgb[tidx * 3] - work_rgb[sidx];
+                overlap_diff[1] += work_rgb[tidx * 3 + 1] - work_rgb[sidx + 1];
+                overlap_diff[2] += work_rgb[tidx * 3 + 2] - work_rgb[sidx + 2];
+                overlap_count += 1.0;
+            }
+        }
+
+        let shift = if overlap_count > 0.0 {
+            [
+                (overlap_diff[0] / overlap_count * 0.25).clamp(-18.0, 18.0),
+                (overlap_diff[1] / overlap_count * 0.25).clamp(-18.0, 18.0),
+                (overlap_diff[2] / overlap_count * 0.25).clamp(-18.0, 18.0),
+            ]
+        } else {
+            [0.0; 3]
+        };
+
+        for dy in -PR..=PR {
+            let ty = py as isize + dy;
+            if ty < 0 || ty >= h as isize {
+                continue;
+            }
+            let sy = (qy as isize + dy) as usize;
+            for dx in -PR..=PR {
+                let tx = px as isize + dx;
+                if tx < 0 || tx >= w as isize {
+                    continue;
+                }
+                let tidx = ty as usize * w + tx as usize;
+                if filled[tidx] {
+                    continue;
+                }
+                let sx = (qx as isize + dx) as usize;
+                let sidx = (sy * w + sx) * 3;
+                work_rgb[tidx * 3] = (work_rgb[sidx] + shift[0]).clamp(0.0, 255.0);
+                work_rgb[tidx * 3 + 1] = (work_rgb[sidx + 1] + shift[1]).clamp(0.0, 255.0);
+                work_rgb[tidx * 3 + 2] = (work_rgb[sidx + 2] + shift[2]).clamp(0.0, 255.0);
+                filled[tidx] = true;
+                confidence[tidx] = best_conf;
+            }
+        }
     }
 
-    levels.into_iter().next().unwrap().rgb
+    work_rgb
 }
 
 fn harmonic_diffusion(rgb: &mut [f32], mask: &[bool], w: usize, h: usize, iterations: usize) {
@@ -763,280 +1021,6 @@ fn harmonic_diffusion(rgb: &mut [f32], mask: &[bool], w: usize, h: usize, iterat
             }
         }
     }
-}
-
-struct XorShift64(u64);
-
-impl XorShift64 {
-    fn next_u64(&mut self) -> u64 {
-        let mut x = self.0;
-        x ^= x << 13;
-        x ^= x >> 7;
-        x ^= x << 17;
-        self.0 = x;
-        x
-    }
-
-    fn gen_range(&mut self, low: isize, high_exclusive: isize) -> isize {
-        if high_exclusive <= low {
-            return low;
-        }
-        let span = (high_exclusive - low) as u64;
-        low + (self.next_u64() % span) as isize
-    }
-}
-
-fn patchmatch_refine(rgb: &mut [f32], mask: &[bool], w: usize, h: usize, em_passes: usize) {
-    const PR: isize = 3; // 7x7 patch
-    if w <= (PR as usize * 2 + 1) || h <= (PR as usize * 2 + 1) {
-        return;
-    }
-
-    let min_c = PR as usize;
-    let max_x = w - 1 - PR as usize;
-    let max_y = h - 1 - PR as usize;
-
-    let mut valid_src = vec![false; w * h];
-    let mut valid_list: Vec<(usize, usize)> = Vec::new();
-    for y in min_c..=max_y {
-        for x in min_c..=max_x {
-            let mut ok = true;
-            'patch_check: for dy in -PR..=PR {
-                let sy = (y as isize + dy) as usize;
-                for dx in -PR..=PR {
-                    let sx = (x as isize + dx) as usize;
-                    if mask[sy * w + sx] {
-                        ok = false;
-                        break 'patch_check;
-                    }
-                }
-            }
-            if ok {
-                valid_src[y * w + x] = true;
-                valid_list.push((x, y));
-            }
-        }
-    }
-
-    if valid_list.is_empty() {
-        harmonic_diffusion(rgb, mask, w, h, 40);
-        return;
-    }
-
-    let mut need_nnf = vec![false; w * h];
-    let mut active_coords: Vec<(usize, usize)> = Vec::new();
-    for y in min_c..=max_y {
-        for x in min_c..=max_x {
-            let mut overlaps_mask = false;
-            'overlap_check: for dy in -PR..=PR {
-                let py = (y as isize + dy) as usize;
-                for dx in -PR..=PR {
-                    let px = (x as isize + dx) as usize;
-                    if mask[py * w + px] {
-                        overlaps_mask = true;
-                        break 'overlap_check;
-                    }
-                }
-            }
-            if overlaps_mask {
-                need_nnf[y * w + x] = true;
-                active_coords.push((x, y));
-            }
-        }
-    }
-
-    if active_coords.is_empty() {
-        return;
-    }
-
-    let mut rng = XorShift64(0x9E37_79B9_7F4A_7C15 ^ ((w as u64) << 16) ^ (h as u64));
-    let mut nnf_x = vec![0usize; w * h];
-    let mut nnf_y = vec![0usize; w * h];
-    let mut nnf_cost = vec![f32::INFINITY; w * h];
-
-    for &(x, y) in &active_coords {
-        let idx = y * w + x;
-        let pick = (rng.next_u64() as usize) % valid_list.len();
-        let (sx, sy) = valid_list[pick];
-        nnf_x[idx] = sx;
-        nnf_y[idx] = sy;
-    }
-
-    for _pass in 0..em_passes {
-        for &(x, y) in &active_coords {
-            let idx = y * w + x;
-            nnf_cost[idx] = patch_ssd(rgb, w, x, y, nnf_x[idx], nnf_y[idx], PR);
-        }
-
-        for iter in 0..4 {
-            let forward = iter % 2 == 0;
-            let iter_range: Box<dyn Iterator<Item = (usize, usize)>> = if forward {
-                Box::new(active_coords.iter().copied())
-            } else {
-                Box::new(active_coords.iter().rev().copied())
-            };
-
-            for (x, y) in iter_range {
-                let idx = y * w + x;
-                let mut best_x = nnf_x[idx];
-                let mut best_y = nnf_y[idx];
-                let mut best_cost = nnf_cost[idx];
-
-                let step: isize = if forward { -1 } else { 1 };
-
-                // Neighbor in X
-                let nx = x as isize + step;
-                if nx >= min_c as isize && nx <= max_x as isize {
-                    let nidx = y * w + nx as usize;
-                    if need_nnf[nidx] {
-                        let cand_x = nnf_x[nidx] as isize - step;
-                        let cand_y = nnf_y[nidx] as isize;
-                        if cand_x >= min_c as isize
-                            && cand_x <= max_x as isize
-                            && cand_y >= min_c as isize
-                            && cand_y <= max_y as isize
-                        {
-                            let cx = cand_x as usize;
-                            let cy = cand_y as usize;
-                            if valid_src[cy * w + cx] {
-                                let c = patch_ssd(rgb, w, x, y, cx, cy, PR);
-                                if c < best_cost {
-                                    best_cost = c;
-                                    best_x = cx;
-                                    best_y = cy;
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Neighbor in Y
-                let ny = y as isize + step;
-                if ny >= min_c as isize && ny <= max_y as isize {
-                    let nidx = ny as usize * w + x;
-                    if need_nnf[nidx] {
-                        let cand_x = nnf_x[nidx] as isize;
-                        let cand_y = nnf_y[nidx] as isize - step;
-                        if cand_x >= min_c as isize
-                            && cand_x <= max_x as isize
-                            && cand_y >= min_c as isize
-                            && cand_y <= max_y as isize
-                        {
-                            let cx = cand_x as usize;
-                            let cy = cand_y as usize;
-                            if valid_src[cy * w + cx] {
-                                let c = patch_ssd(rgb, w, x, y, cx, cy, PR);
-                                if c < best_cost {
-                                    best_cost = c;
-                                    best_x = cx;
-                                    best_y = cy;
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Random search with exponentially shrinking radius.
-                let mut radius = w.max(h) as isize;
-                while radius >= 1 {
-                    let lo_x = (best_x as isize - radius).max(min_c as isize);
-                    let hi_x = (best_x as isize + radius).min(max_x as isize);
-                    let lo_y = (best_y as isize - radius).max(min_c as isize);
-                    let hi_y = (best_y as isize + radius).min(max_y as isize);
-
-                    let cx = rng.gen_range(lo_x, hi_x + 1) as usize;
-                    let cy = rng.gen_range(lo_y, hi_y + 1) as usize;
-                    if valid_src[cy * w + cx] {
-                        let c = patch_ssd(rgb, w, x, y, cx, cy, PR);
-                        if c < best_cost {
-                            best_cost = c;
-                            best_x = cx;
-                            best_y = cy;
-                        }
-                    }
-                    radius /= 2;
-                }
-
-                // Also probe one guaranteed valid random source patch in case local windows miss.
-                let pick = (rng.next_u64() as usize) % valid_list.len();
-                let (rx, ry) = valid_list[pick];
-                let rc = patch_ssd(rgb, w, x, y, rx, ry, PR);
-                if rc < best_cost {
-                    best_cost = rc;
-                    best_x = rx;
-                    best_y = ry;
-                }
-
-                nnf_x[idx] = best_x;
-                nnf_y[idx] = best_y;
-                nnf_cost[idx] = best_cost;
-            }
-        }
-
-        // Weighted patch voting into masked pixels.
-        let mut accum = vec![0.0f32; w * h * 3];
-        let mut weights = vec![0.0f32; w * h];
-
-        for &(px, py) in &active_coords {
-            let pidx = py * w + px;
-            let sx = nnf_x[pidx];
-            let sy = nnf_y[pidx];
-            let patch_w = 1.0 / (1.0 + nnf_cost[pidx] / 2500.0);
-
-            for dy in -PR..=PR {
-                let ty = (py as isize + dy) as usize;
-                let src_y = (sy as isize + dy) as usize;
-                for dx in -PR..=PR {
-                    let tx = (px as isize + dx) as usize;
-                    let tidx = ty * w + tx;
-                    if !mask[tidx] {
-                        continue;
-                    }
-                    let src_x = (sx as isize + dx) as usize;
-                    let sidx = (src_y * w + src_x) * 3;
-                    accum[tidx * 3] += rgb[sidx] * patch_w;
-                    accum[tidx * 3 + 1] += rgb[sidx + 1] * patch_w;
-                    accum[tidx * 3 + 2] += rgb[sidx + 2] * patch_w;
-                    weights[tidx] += patch_w;
-                }
-            }
-        }
-
-        for i in 0..(w * h) {
-            if mask[i] && weights[i] > 1e-6 {
-                let w_inv = 1.0 / weights[i];
-                rgb[i * 3] = (accum[i * 3] * w_inv).clamp(0.0, 255.0);
-                rgb[i * 3 + 1] = (accum[i * 3 + 1] * w_inv).clamp(0.0, 255.0);
-                rgb[i * 3 + 2] = (accum[i * 3 + 2] * w_inv).clamp(0.0, 255.0);
-            }
-        }
-    }
-}
-
-#[inline]
-fn patch_ssd(
-    rgb: &[f32],
-    w: usize,
-    ax: usize,
-    ay: usize,
-    bx: usize,
-    by: usize,
-    pr: isize,
-) -> f32 {
-    let mut ssd = 0.0f32;
-    for dy in -pr..=pr {
-        let ay_row = ((ay as isize + dy) as usize) * w;
-        let by_row = ((by as isize + dy) as usize) * w;
-        for dx in -pr..=pr {
-            let a_idx = (ay_row + (ax as isize + dx) as usize) * 3;
-            let b_idx = (by_row + (bx as isize + dx) as usize) * 3;
-            let d0 = rgb[a_idx] - rgb[b_idx];
-            let d1 = rgb[a_idx + 1] - rgb[b_idx + 1];
-            let d2 = rgb[a_idx + 2] - rgb[b_idx + 2];
-            ssd += d0 * d0 + d1 * d1 + d2 * d2;
-        }
-    }
-    ssd
 }
 
 fn apply_rotation_quarters(img: DynamicImage, quarters: i32) -> DynamicImage {
@@ -1250,7 +1234,7 @@ mod tests {
     }
 
     #[test]
-    fn selective_blur_keeps_masked_center_sharp_and_blurs_background() {
+    fn selective_blur_blurs_masked_center_and_keeps_background_sharp() {
         let dir = Path::new(r"E:\Memories\rust\target\test_tmp\selective_blur");
         std::fs::create_dir_all(dir).unwrap();
         let in_path = dir.join("input.png");
@@ -1279,20 +1263,20 @@ mod tests {
         assert!(res.is_ok(), "unexpected error: {:?}", res);
 
         let out = image::open(&out_path).unwrap().to_rgba8();
-        // Center pixel (60, 60) should retain strong contrast vs (62, 60).
+        // Masked center pixel (60, 60) vs (62, 60) should be heavily blurred toward mid-gray.
         let c0 = out.get_pixel(60, 60).0[0] as i32;
         let c1 = out.get_pixel(62, 60).0[0] as i32;
         assert!(
-            (c0 - c1).abs() > 150,
-            "expected sharp center, got c0={c0}, c1={c1}"
+            (c0 - c1).abs() < 25,
+            "expected blurred masked center, got c0={c0}, c1={c1}"
         );
 
-        // Far corner background (10, 10) vs (12, 10) should be heavily blurred toward mid-gray.
+        // Unmasked corner background (10, 10) vs (12, 10) should remain sharp.
         let b0 = out.get_pixel(10, 10).0[0] as i32;
         let b1 = out.get_pixel(12, 10).0[0] as i32;
         assert!(
-            (b0 - b1).abs() < 25,
-            "expected blurred background, got b0={b0}, b1={b1}"
+            (b0 - b1).abs() > 150,
+            "expected sharp unmasked background, got b0={b0}, b1={b1}"
         );
 
         let _ = std::fs::remove_dir_all(dir);
