@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
                     default_rust_auto_opaque = RustAutoOpaqueMoi,
                 );
                 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-                pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1604601201;
+                pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 983277875;
             
 
 // Section: executor
@@ -48,7 +48,20 @@ flutter_rust_bridge::frb_generated_default_handler!();
 
 // Section: wire_funcs
 
-fn wire__crate__api__image_editor__engine_version_impl(ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,rust_vec_len_: i32,data_len_: i32) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+fn wire__crate__api__image_editor__apply_selective_blur_impl(port_: flutter_rust_bridge::for_generated::MessagePort,ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,rust_vec_len_: i32,data_len_: i32)  {
+                FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec,_,_>(flutter_rust_bridge::for_generated::TaskInfo{ debug_name: "apply_selective_blur", port: Some(port_), mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal }, move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_input_path = <String>::sse_decode(&mut deserializer);
+let api_output_path = <String>::sse_decode(&mut deserializer);
+let api_strokes = <Vec<crate::api::image_editor::MaskStroke>>::sse_decode(&mut deserializer);
+let api_blur_radius = <f32>::sse_decode(&mut deserializer);
+let api_quality = <u8>::sse_decode(&mut deserializer);deserializer.end(); move |context|  {
+                    transform_result_sse::<_, String>((move ||  {
+                         let output_ok = crate::api::image_editor::apply_selective_blur(api_input_path, api_output_path, api_strokes, api_blur_radius, api_quality)?;   std::result::Result::Ok(output_ok)
+                    })())
+                } })
+            }fn wire__crate__api__image_editor__engine_version_impl(ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,rust_vec_len_: i32,data_len_: i32) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
                 FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec,_>(flutter_rust_bridge::for_generated::TaskInfo{ debug_name: "engine_version", port: None, mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync }, move || {
             let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
             let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
@@ -82,6 +95,18 @@ let api_output_path = <String>::sse_decode(&mut deserializer);
 let api_params = <crate::api::image_editor::EditParams>::sse_decode(&mut deserializer);deserializer.end(); move |context|  {
                     transform_result_sse::<_, String>((move ||  {
                          let output_ok = crate::api::image_editor::process_and_export_image(api_input_path, api_output_path, api_params)?;   std::result::Result::Ok(output_ok)
+                    })())
+                } })
+            }fn wire__crate__api__image_editor__remove_object_inpaint_impl(port_: flutter_rust_bridge::for_generated::MessagePort,ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,rust_vec_len_: i32,data_len_: i32)  {
+                FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec,_,_>(flutter_rust_bridge::for_generated::TaskInfo{ debug_name: "remove_object_inpaint", port: Some(port_), mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal }, move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_input_path = <String>::sse_decode(&mut deserializer);
+let api_output_path = <String>::sse_decode(&mut deserializer);
+let api_strokes = <Vec<crate::api::image_editor::MaskStroke>>::sse_decode(&mut deserializer);
+let api_quality = <u8>::sse_decode(&mut deserializer);deserializer.end(); move |context|  {
+                    transform_result_sse::<_, String>((move ||  {
+                         let output_ok = crate::api::image_editor::remove_object_inpaint(api_input_path, api_output_path, api_strokes, api_quality)?;   std::result::Result::Ok(output_ok)
                     })())
                 } })
             }
@@ -121,12 +146,35 @@ return crate::api::image_editor::EditParams{brightness: var_brightness, contrast
                     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {deserializer.cursor.read_i32::<NativeEndian>().unwrap()}
                 }
                 
+                impl SseDecode for Vec<crate::api::image_editor::MaskStroke> {
+                    // Codec=Sse (Serialization based), see doc to use other codecs
+                    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ { ans_.push(<crate::api::image_editor::MaskStroke>::sse_decode(deserializer)); }
+        return ans_;}
+                }
+                
+                impl SseDecode for Vec<f32> {
+                    // Codec=Sse (Serialization based), see doc to use other codecs
+                    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ { ans_.push(<f32>::sse_decode(deserializer)); }
+        return ans_;}
+                }
+                
                 impl SseDecode for Vec<u8> {
                     // Codec=Sse (Serialization based), see doc to use other codecs
                     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {let mut len_ = <i32>::sse_decode(deserializer);
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ { ans_.push(<u8>::sse_decode(deserializer)); }
         return ans_;}
+                }
+                
+                impl SseDecode for crate::api::image_editor::MaskStroke {
+                    // Codec=Sse (Serialization based), see doc to use other codecs
+                    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {let mut var_points = <Vec<f32>>::sse_decode(deserializer);
+let mut var_radius = <f32>::sse_decode(deserializer);
+return crate::api::image_editor::MaskStroke{points: var_points, radius: var_radius};}
                 }
                 
                 impl SseDecode for u8 {
@@ -152,8 +200,10 @@ return crate::api::image_editor::EditParams{brightness: var_brightness, contrast
                 )  {
                     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
                     match func_id {
-                        3 => wire__crate__api__simple__init_app_impl(port, ptr, rust_vec_len, data_len),
-4 => wire__crate__api__image_editor__process_and_export_image_impl(port, ptr, rust_vec_len, data_len),
+                        1 => wire__crate__api__image_editor__apply_selective_blur_impl(port, ptr, rust_vec_len, data_len),
+4 => wire__crate__api__simple__init_app_impl(port, ptr, rust_vec_len, data_len),
+5 => wire__crate__api__image_editor__process_and_export_image_impl(port, ptr, rust_vec_len, data_len),
+6 => wire__crate__api__image_editor__remove_object_inpaint_impl(port, ptr, rust_vec_len, data_len),
                         _ => unreachable!(),
                     }
                 }
@@ -166,8 +216,8 @@ return crate::api::image_editor::EditParams{brightness: var_brightness, contrast
                 ) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
                     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
                     match func_id {
-                        1 => wire__crate__api__image_editor__engine_version_impl(ptr, rust_vec_len, data_len),
-2 => wire__crate__api__simple__greet_impl(ptr, rust_vec_len, data_len),
+                        2 => wire__crate__api__image_editor__engine_version_impl(ptr, rust_vec_len, data_len),
+3 => wire__crate__api__simple__greet_impl(ptr, rust_vec_len, data_len),
                         _ => unreachable!(),
                     }
                 }
@@ -196,6 +246,21 @@ self.quality.into_into_dart().into_dart()
             impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::image_editor::EditParams {}
 impl flutter_rust_bridge::IntoIntoDart<crate::api::image_editor::EditParams> for crate::api::image_editor::EditParams {
             fn into_into_dart(self) -> crate::api::image_editor::EditParams {
+                self
+            }
+        }
+// Codec=Dco (DartCObject based), see doc to use other codecs
+            impl flutter_rust_bridge::IntoDart for crate::api::image_editor::MaskStroke {
+                fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+                    [
+                    self.points.into_into_dart().into_dart(),
+self.radius.into_into_dart().into_dart()
+                ].into_dart()
+                }
+            }
+            impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::image_editor::MaskStroke {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::image_editor::MaskStroke> for crate::api::image_editor::MaskStroke {
+            fn into_into_dart(self) -> crate::api::image_editor::MaskStroke {
                 self
             }
         }
@@ -230,10 +295,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::image_editor::EditParams> for
                     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {serializer.cursor.write_i32::<NativeEndian>(self).unwrap();}
                 }
                 
+                impl SseEncode for Vec<crate::api::image_editor::MaskStroke> {
+                    // Codec=Sse (Serialization based), see doc to use other codecs
+                    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {<i32>::sse_encode(self.len() as _, serializer);
+        for item in self { <crate::api::image_editor::MaskStroke>::sse_encode(item, serializer); }}
+                }
+                
+                impl SseEncode for Vec<f32> {
+                    // Codec=Sse (Serialization based), see doc to use other codecs
+                    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {<i32>::sse_encode(self.len() as _, serializer);
+        for item in self { <f32>::sse_encode(item, serializer); }}
+                }
+                
                 impl SseEncode for Vec<u8> {
                     // Codec=Sse (Serialization based), see doc to use other codecs
                     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {<i32>::sse_encode(self.len() as _, serializer);
         for item in self { <u8>::sse_encode(item, serializer); }}
+                }
+                
+                impl SseEncode for crate::api::image_editor::MaskStroke {
+                    // Codec=Sse (Serialization based), see doc to use other codecs
+                    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {<Vec<f32>>::sse_encode(self.points, serializer);
+<f32>::sse_encode(self.radius, serializer);}
                 }
                 
                 impl SseEncode for u8 {

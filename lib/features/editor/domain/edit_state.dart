@@ -12,6 +12,16 @@ enum CropPreset {
   final double? aspectRatio;
 }
 
+class BrushStroke {
+  const BrushStroke({
+    required this.points,
+    required this.radiusNormalized,
+  });
+
+  final List<Offset> points;
+  final double radiusNormalized;
+}
+
 class PhotoEditState {
   const PhotoEditState({
     this.brightness = 0.0,
