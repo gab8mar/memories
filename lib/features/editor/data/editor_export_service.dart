@@ -14,9 +14,11 @@ class EditorExportService {
   Future<AssetEntity?> exportEdited({
     required AssetEntity asset,
     required File inputFile,
+    File? originalFile,
     required PhotoEditState editState,
     required bool overwriteOriginal,
   }) async {
+    final sourceForOriginal = originalFile ?? inputFile;
     final tempDir = await getTemporaryDirectory();
     final ext = inputFile.path.toLowerCase().endsWith('.png') ? 'png' : 'jpg';
     final ts = DateTime.now().millisecondsSinceEpoch;
@@ -44,7 +46,7 @@ class EditorExportService {
 
       if (ext == 'jpg') {
         await _mediaChannel.invokeMethod<bool>('copyExif', {
-          'srcPath': inputFile.path,
+          'srcPath': sourceForOriginal.path,
           'dstPath': tempOutPath,
         });
       }
@@ -53,7 +55,7 @@ class EditorExportService {
         final overwritten =
             await _mediaChannel.invokeMethod<bool>('overwriteFile', {
                   'srcPath': tempOutPath,
-                  'targetPath': inputFile.path,
+                  'targetPath': sourceForOriginal.path,
                 }) ??
                 false;
         if (overwritten) {

@@ -10,6 +10,7 @@ import 'package:memories/features/editor/data/ai_editor_service.dart';
 import 'package:memories/features/editor/data/editor_export_service.dart';
 import 'package:memories/features/editor/domain/edit_state.dart';
 import 'package:memories/features/editor/presentation/shader_image_preview.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:photo_manager/photo_manager.dart';
 
 enum _EditorToolTab { adjustments, crop, rotate, blur, removal }
@@ -38,32 +39,78 @@ class PhotoEditorPage extends ConsumerStatefulWidget {
 
 class _PhotoEditorPageState extends ConsumerState<PhotoEditorPage> {
   final AiEditorService _aiEditorService = AiEditorService();
+  final TextEditingController _removalPromptController =
+      TextEditingController();
+  final List<File> _aiTempFiles = [];
+
+  PhotoEditState _editState = const PhotoEditState();
+  _EditorToolTab _activeTab = _EditorToolTab.adjustments;
+  _AdjustmentParam _activeParam = _AdjustmentParam.brightness;
+  File? _originalFile;
+  File? _inputFile;
+  Size _imageSize = const Size(1, 1);
+  bool _loadingFile = true;
+  bool _saving = false;
+  bool _processingAi = false;
+  String? _fileError;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadFile();
+  }
+
+  @override
+  void dispose() {
+    _removalPromptController.dispose();
+    for (final tempFile in _aiTempFiles) {
+      try {
+        if (tempFile.existsSync()) {
+          tempFile.deleteSync();
+        }
+      } catch (_) {}
+    }
+    super.dispose();
+  }
 
   Future<void> _applyAiEffect(String prompt) async {
     final file = _inputFile;
     if (file == null || _saving) return;
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _processingAi = true;
+    });
     try {
-      final processedBytes = await _aiEditorService.processImage(
+      final result = await _aiEditorService.processImage(
         imageFile: file,
         prompt: prompt,
       );
+      final tempDir = await getTemporaryDirectory();
       final tempFile = File(
-        '${file.parent.path}/edited_${DateTime.now().millisecondsSinceEpoch}.jpg',
+        '${tempDir.path}/memories_ai_${DateTime.now().millisecondsSinceEpoch}.${result.extension}',
       );
-      await tempFile.writeAsBytes(processedBytes);
+      await tempFile.writeAsBytes(result.bytes);
+      _aiTempFiles.add(tempFile);
 
+      if (!mounted) return;
       setState(() {
         _inputFile = tempFile;
         _saving = false;
+        _processingAi = false;
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _saving = false);
+      setState(() {
+        _saving = false;
+        _processingAi = false;
+      });
       showMemoriesDialog<void>(
         context: context,
         title: 'Error de IA',
-        message: 'No se pudo procesar la imagen: $e',
+        message: friendlyErrorMessage(
+          e,
+          fallback: 'No se pudo procesar la imagen con IA.',
+        ),
         actions: [
           MemoriesDialogAction(
             label: 'Aceptar',
@@ -73,21 +120,6 @@ class _PhotoEditorPageState extends ConsumerState<PhotoEditorPage> {
         ],
       );
     }
-  }
-
-  PhotoEditState _editState = const PhotoEditState();
-  _EditorToolTab _activeTab = _EditorToolTab.adjustments;
-  _AdjustmentParam _activeParam = _AdjustmentParam.brightness;
-  File? _inputFile;
-  Size _imageSize = const Size(1, 1);
-  bool _loadingFile = true;
-  bool _saving = false;
-  String? _fileError;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadFile();
   }
 
   Future<void> _loadFile() async {
@@ -102,6 +134,7 @@ class _PhotoEditorPageState extends ConsumerState<PhotoEditorPage> {
         return;
       }
       setState(() {
+        _originalFile = file;
         _inputFile = file;
         _loadingFile = false;
       });
@@ -191,6 +224,7 @@ class _PhotoEditorPageState extends ConsumerState<PhotoEditorPage> {
       await ref.read(editorExportServiceProvider).exportEdited(
         asset: widget.asset,
         inputFile: file,
+        originalFile: _originalFile,
         editState: _editState,
         overwriteOriginal: overwriteOriginal,
       );
@@ -285,14 +319,18 @@ class _PhotoEditorPageState extends ConsumerState<PhotoEditorPage> {
                         width: 0.5,
                       ),
                     ),
-                    child: const Column(
+                    child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        CupertinoActivityIndicator(color: Color(0xFFFFFFFF)),
-                        SizedBox(height: 12),
+                        const CupertinoActivityIndicator(
+                          color: Color(0xFFFFFFFF),
+                        ),
+                        const SizedBox(height: 12),
                         Text(
-                          'Procesando con motor Rust...',
-                          style: TextStyle(
+                          _processingAi
+                              ? 'Procesando con IA...'
+                              : 'Procesando con motor Rust...',
+                          style: const TextStyle(
                             color: Color(0xFFFFFFFF),
                             fontSize: 14,
                             fontWeight: FontWeight.w500,
@@ -310,6 +348,8 @@ class _PhotoEditorPageState extends ConsumerState<PhotoEditorPage> {
   }
 
   Widget _buildTopBar() {
+    final hasAiChanges =
+        _originalFile != null && _inputFile?.path != _originalFile?.path;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       child: Row(
@@ -323,12 +363,17 @@ class _PhotoEditorPageState extends ConsumerState<PhotoEditorPage> {
             ),
           ),
           const Spacer(),
-          if (_editState.isModified)
+          if (_editState.isModified || hasAiChanges)
             CupertinoButton(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
               onPressed: _saving
                   ? null
-                  : () => setState(() => _editState = const PhotoEditState()),
+                  : () => setState(() {
+                      _editState = const PhotoEditState();
+                      if (_originalFile != null) {
+                        _inputFile = _originalFile;
+                      }
+                    }),
               child: const Text(
                 'Restablecer',
                 style: TextStyle(color: Color(0xFF8E8E93), fontSize: 14),
@@ -373,39 +418,48 @@ class _PhotoEditorPageState extends ConsumerState<PhotoEditorPage> {
           if (_activeTab == _EditorToolTab.removal) _buildRemovalPanel(),
           const SizedBox(height: 12),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
-              _ToolTabButton(
-                icon: CupertinoIcons.slider_horizontal_3,
-                label: 'Ajustes',
-                selected: _activeTab == _EditorToolTab.adjustments,
-                onTap: () => setState(
-                  () => _activeTab = _EditorToolTab.adjustments,
+              Expanded(
+                child: _ToolTabButton(
+                  icon: CupertinoIcons.slider_horizontal_3,
+                  label: 'Ajustes',
+                  selected: _activeTab == _EditorToolTab.adjustments,
+                  onTap: () => setState(
+                    () => _activeTab = _EditorToolTab.adjustments,
+                  ),
                 ),
               ),
-              _ToolTabButton(
-                icon: CupertinoIcons.crop,
-                label: 'Recorte',
-                selected: _activeTab == _EditorToolTab.crop,
-                onTap: () => setState(() => _activeTab = _EditorToolTab.crop),
+              Expanded(
+                child: _ToolTabButton(
+                  icon: CupertinoIcons.crop,
+                  label: 'Recorte',
+                  selected: _activeTab == _EditorToolTab.crop,
+                  onTap: () => setState(() => _activeTab = _EditorToolTab.crop),
+                ),
               ),
-              _ToolTabButton(
-                icon: CupertinoIcons.rotate_right,
-                label: 'Rotación',
-                selected: _activeTab == _EditorToolTab.rotate,
-                onTap: () => setState(() => _activeTab = _EditorToolTab.rotate),
+              Expanded(
+                child: _ToolTabButton(
+                  icon: CupertinoIcons.rotate_right,
+                  label: 'Rotación',
+                  selected: _activeTab == _EditorToolTab.rotate,
+                  onTap: () => setState(() => _activeTab = _EditorToolTab.rotate),
+                ),
               ),
-              _ToolTabButton(
-                icon: CupertinoIcons.drop_fill,
-                label: 'Desenfocar',
-                selected: _activeTab == _EditorToolTab.blur,
-                onTap: () => setState(() => _activeTab = _EditorToolTab.blur),
+              Expanded(
+                child: _ToolTabButton(
+                  icon: CupertinoIcons.drop_fill,
+                  label: 'Desenfocar',
+                  selected: _activeTab == _EditorToolTab.blur,
+                  onTap: () => setState(() => _activeTab = _EditorToolTab.blur),
+                ),
               ),
-              _ToolTabButton(
-                icon: CupertinoIcons.trash,
-                label: 'Eliminar',
-                selected: _activeTab == _EditorToolTab.removal,
-                onTap: () => setState(() => _activeTab = _EditorToolTab.removal),
+              Expanded(
+                child: _ToolTabButton(
+                  icon: CupertinoIcons.trash,
+                  label: 'Eliminar',
+                  selected: _activeTab == _EditorToolTab.removal,
+                  onTap: () => setState(() => _activeTab = _EditorToolTab.removal),
+                ),
               ),
             ],
           ),
@@ -614,20 +668,77 @@ class _PhotoEditorPageState extends ConsumerState<PhotoEditorPage> {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 14),
       child: CupertinoButton(
-        onPressed: () => _applyAiEffect('Aplica un desenfoque artístico al fondo de esta imagen.'),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+        borderRadius: BorderRadius.circular(18),
         color: const Color(0xFFFFFFFF),
-        child: const Text('Aplicar desenfoque'),
+        onPressed: _saving
+            ? null
+            : () => _applyAiEffect(
+                'Aplica un desenfoque artístico natural (bokeh) únicamente al fondo de esta imagen, manteniendo al sujeto principal perfectamente enfocado y nítido.',
+              ),
+        child: const Text(
+          'Aplicar desenfoque',
+          style: TextStyle(
+            color: Color(0xFF000000),
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
       ),
     );
   }
 
   Widget _buildRemovalPanel() {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 14),
-      child: CupertinoButton(
-        onPressed: () => _applyAiEffect('Elimina los objetos no deseados de esta imagen y completa el fondo de manera coherente.'),
-        color: const Color(0xFFFFFFFF),
-        child: const Text('Eliminar objetos'),
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          CupertinoTextField(
+            controller: _removalPromptController,
+            placeholder: 'Describe qué eliminar (opcional)...',
+            placeholderStyle: const TextStyle(
+              color: Color(0xFF8E8E93),
+              fontSize: 13.5,
+            ),
+            style: const TextStyle(
+              color: Color(0xFFFFFFFF),
+              fontSize: 13.5,
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFF1C1C1E),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: const Color(0xFF2C2C2E),
+                width: 0.5,
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          CupertinoButton(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+            borderRadius: BorderRadius.circular(18),
+            color: const Color(0xFFFFFFFF),
+            onPressed: _saving
+                ? null
+                : () {
+                    final target = _removalPromptController.text.trim();
+                    final prompt = target.isEmpty
+                        ? 'Elimina los objetos no deseados o distracciones del fondo de esta imagen y completa el fondo de manera natural y coherente.'
+                        : 'Elimina "$target" de esta imagen y completa el fondo de manera natural y coherente manteniendo intacto el resto de la foto.';
+                    _applyAiEffect(prompt);
+                  },
+            child: const Text(
+              'Eliminar objetos',
+              style: TextStyle(
+                color: Color(0xFF000000),
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -656,7 +767,7 @@ class _ToolTabButton extends StatelessWidget {
         onTap();
       },
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -664,6 +775,8 @@ class _ToolTabButton extends StatelessWidget {
             const SizedBox(height: 3),
             Text(
               label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: color,
                 fontSize: 11,
