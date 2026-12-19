@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:memories/core/utils/date_formatters.dart';
 import 'package:memories/core/utils/error_messages.dart';
+import 'package:memories/core/utils/media_share_service.dart';
 import 'package:memories/core/widgets/asset_thumbnail_provider.dart';
 import 'package:memories/core/widgets/memories_dialog.dart';
 import 'package:memories/features/editor/presentation/photo_editor_page.dart';
@@ -56,6 +57,7 @@ class _MediaViewerPageState extends ConsumerState<MediaViewerPage> {
   bool _chromeVisible = true;
   bool _isZoomed = false;
   bool _isDeleting = false;
+  bool _isSharing = false;
   double _dragOffsetY = 0;
 
   @override
@@ -99,6 +101,35 @@ class _MediaViewerPageState extends ConsumerState<MediaViewerPage> {
     final hh = dt.hour.toString().padLeft(2, '0');
     final mm = dt.minute.toString().padLeft(2, '0');
     return '${formatDayHeader(dt)} · $hh:$mm';
+  }
+
+  Future<void> _shareAsset(AssetEntity asset) async {
+    if (_isSharing) return;
+    setState(() => _isSharing = true);
+    try {
+      await ref.read(mediaShareServiceProvider).shareAssets([asset]);
+    } catch (e) {
+      if (!mounted) return;
+      await showMemoriesDialog<void>(
+        context: context,
+        title: 'No se pudo compartir',
+        message: friendlyErrorMessage(
+          e,
+          fallback: 'No se pudo abrir el menú para compartir.',
+        ),
+        actions: [
+          MemoriesDialogAction(
+            label: 'Aceptar',
+            isPrimary: true,
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+        ],
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isSharing = false);
+      }
+    }
   }
 
   Future<void> _confirmAndDelete(AssetEntity asset) async {
@@ -291,48 +322,63 @@ class _MediaViewerPageState extends ConsumerState<MediaViewerPage> {
                           ),
                         ),
                         child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                           children: [
-                            _ViewerAction(
-                              icon: isFavorite
-                                  ? CupertinoIcons.heart_fill
-                                  : CupertinoIcons.heart,
-                              label: 'Favorito',
-                              onTap: () {
-                                HapticFeedback.lightImpact();
-                                ref
-                                    .read(favoritesRepositoryProvider)
-                                    .toggleFavorite(asset.id);
-                              },
+                            Expanded(
+                              child: _ViewerAction(
+                                icon: CupertinoIcons.share,
+                                label: 'Compartir',
+                                enabled: !_isSharing,
+                                onTap: () => _shareAsset(asset),
+                              ),
                             ),
-                            _ViewerAction(
-                              icon: CupertinoIcons.slider_horizontal_3,
-                              label: 'Editar',
-                              enabled: isImage,
-                              onTap: () async {
-                                final navigator = Navigator.of(context);
-                                final saved = await navigator.push<bool>(
-                                  CupertinoPageRoute<bool>(
-                                    builder: (_) =>
-                                        PhotoEditorPage(asset: asset),
-                                  ),
-                                );
-                                if (saved == true && mounted) {
-                                  widget.onMediaMutated?.call();
-                                  navigator.pop();
-                                }
-                              },
+                            Expanded(
+                              child: _ViewerAction(
+                                icon: isFavorite
+                                    ? CupertinoIcons.heart_fill
+                                    : CupertinoIcons.heart,
+                                label: 'Favorito',
+                                onTap: () {
+                                  HapticFeedback.lightImpact();
+                                  ref
+                                      .read(favoritesRepositoryProvider)
+                                      .toggleFavorite(asset.id);
+                                },
+                              ),
                             ),
-                            _ViewerAction(
-                              icon: CupertinoIcons.info_circle,
-                              label: 'Info',
-                              onTap: () => showExifInfoSheet(context, asset),
+                            Expanded(
+                              child: _ViewerAction(
+                                icon: CupertinoIcons.slider_horizontal_3,
+                                label: 'Editar',
+                                enabled: isImage,
+                                onTap: () async {
+                                  final navigator = Navigator.of(context);
+                                  final saved = await navigator.push<bool>(
+                                    CupertinoPageRoute<bool>(
+                                      builder: (_) =>
+                                          PhotoEditorPage(asset: asset),
+                                    ),
+                                  );
+                                  if (saved == true && mounted) {
+                                    widget.onMediaMutated?.call();
+                                    navigator.pop();
+                                  }
+                                },
+                              ),
                             ),
-                            _ViewerAction(
-                              icon: CupertinoIcons.trash,
-                              label: 'Eliminar',
-                              enabled: !_isDeleting,
-                              onTap: () => _confirmAndDelete(asset),
+                            Expanded(
+                              child: _ViewerAction(
+                                icon: CupertinoIcons.info_circle,
+                                label: 'Info',
+                                onTap: () => showExifInfoSheet(context, asset),
+                              ),
+                            ),
+                            Expanded(
+                              child: _ViewerAction(
+                                icon: CupertinoIcons.trash,
+                                label: 'Eliminar',
+                                enabled: !_isDeleting,
+                                onTap: () => _confirmAndDelete(asset),
+                              ),
                             ),
                           ],
                         ),
@@ -539,7 +585,7 @@ class _ViewerAction extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: enabled ? onTap : null,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -547,6 +593,8 @@ class _ViewerAction extends StatelessWidget {
             const SizedBox(height: 3),
             Text(
               label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: color,
                 fontSize: 10.5,
