@@ -1,6 +1,7 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:memories/core/utils/error_messages.dart';
+import 'package:memories/core/utils/media_share_service.dart';
 import 'package:memories/core/widgets/memories_dialog.dart';
 import 'package:memories/core/widgets/selection_action_bar.dart';
 import 'package:memories/features/albums/presentation/albums_controller.dart';
@@ -9,6 +10,42 @@ import 'package:memories/features/favorites/presentation/favorites_controller.da
 import 'package:memories/features/gallery/presentation/gallery_controller.dart';
 import 'package:memories/features/trash/data/trash_repository.dart';
 import 'package:photo_manager/photo_manager.dart';
+
+bool _isSharingBatch = false;
+
+Future<void> shareAssetsBatch({
+  required BuildContext context,
+  required WidgetRef ref,
+  required List<AssetEntity> selected,
+  VoidCallback? onCompleted,
+}) async {
+  if (selected.isEmpty || _isSharingBatch) return;
+  _isSharingBatch = true;
+  try {
+    await ref.read(mediaShareServiceProvider).shareAssets(selected);
+    onCompleted?.call();
+  } catch (e) {
+    if (context.mounted) {
+      await showMemoriesDialog<void>(
+        context: context,
+        title: 'No se pudo compartir',
+        message: friendlyErrorMessage(
+          e,
+          fallback: 'No se pudieron compartir los elementos seleccionados.',
+        ),
+        actions: [
+          MemoriesDialogAction(
+            label: 'Aceptar',
+            isPrimary: true,
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+        ],
+      );
+    }
+  } finally {
+    _isSharingBatch = false;
+  }
+}
 
 Future<void> toggleFavoritesBatch({
   required WidgetRef ref,

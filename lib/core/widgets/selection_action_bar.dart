@@ -81,12 +81,14 @@ class SelectionBottomBar extends StatelessWidget {
   const SelectionBottomBar({
     super.key,
     required this.enabled,
+    required this.onShare,
     required this.onFavorite,
     required this.onMove,
     required this.onDelete,
   });
 
   final bool enabled;
+  final VoidCallback onShare;
   final VoidCallback onFavorite;
   final VoidCallback onMove;
   final VoidCallback onDelete;
@@ -111,6 +113,15 @@ class SelectionBottomBar extends StatelessWidget {
               ),
               child: Row(
                 children: [
+                  Expanded(
+                    child: _SelectionBarButton(
+                      icon: CupertinoIcons.share,
+                      label: 'Compartir',
+                      palette: p,
+                      enabled: enabled,
+                      onTap: onShare,
+                    ),
+                  ),
                   Expanded(
                     child: _SelectionBarButton(
                       icon: CupertinoIcons.heart,

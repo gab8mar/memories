@@ -1,6 +1,9 @@
 package com.gab8mar.memories
 
 import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ContentUris
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
@@ -8,6 +11,7 @@ import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -239,6 +243,130 @@ class MainActivity : FlutterActivity() {
 
                 "requiresSystemDeletePrompt" -> {
                     result.success(Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+                }
+
+                "shareMedia" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    val rawItems = call.argument<List<Map<String, Any?>>>("items") ?: emptyList()
+                    val title = call.argument<String>("title")?.takeIf { it.isNotBlank() } ?: "Compartir"
+                    val uris = ArrayList<Uri>()
+                    val mimeTypes = ArrayList<String>()
+                    var hasImage = false
+                    var hasVideo = false
+
+                    for (item in rawItems) {
+                        val idStr = item["id"] as? String
+                        val isVideo = item["isVideo"] as? Boolean ?: false
+                        val declaredMime = (item["mimeType"] as? String)?.takeIf { it.isNotBlank() }
+                        val path = (item["path"] as? String)?.takeIf { it.isNotBlank() }
+
+                        var resolvedUri: Uri? = null
+                        var resolvedMime: String? = null
+
+                        val mediaId = idStr?.toLongOrNull()
+                        if (mediaId != null) {
+                            val baseUri = if (isVideo) {
+                                MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                            } else {
+                                MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                            }
+                            val candidate = ContentUris.withAppendedId(baseUri, mediaId)
+                            val detectedType = try {
+                                contentResolver.getType(candidate)
+                            } catch (_: Exception) {
+                                null
+                            }
+                            if (detectedType != null) {
+                                resolvedUri = candidate
+                                resolvedMime = detectedType
+                            }
+                        }
+
+                        if (resolvedUri == null && path != null) {
+                            val file = File(path)
+                            if (file.exists()) {
+                                resolvedUri = try {
+                                    FileProvider.getUriForFile(
+                                        this,
+                                        "$packageName.fileprovider",
+                                        file,
+                                    )
+                                } catch (_: IllegalArgumentException) {
+                                    try {
+                                        val shareDir = File(cacheDir, "shared_media")
+                                        if (!shareDir.exists()) {
+                                            shareDir.mkdirs()
+                                        }
+                                        val copied = File(shareDir, file.name)
+                                        file.copyTo(copied, overwrite = true)
+                                        FileProvider.getUriForFile(
+                                            this,
+                                            "$packageName.fileprovider",
+                                            copied,
+                                        )
+                                    } catch (_: Exception) {
+                                        null
+                                    }
+                                }
+                                resolvedMime = declaredMime ?: if (isVideo) "video/*" else "image/*"
+                            }
+                        }
+
+                        if (resolvedUri != null) {
+                            uris.add(resolvedUri)
+                            mimeTypes.add(resolvedMime ?: if (isVideo) "video/*" else "image/*")
+                            if (isVideo) {
+                                hasVideo = true
+                            } else {
+                                hasImage = true
+                            }
+                        }
+                    }
+
+                    if (uris.isEmpty()) {
+                        result.error("NO_FILES", "No se encontraron archivos para compartir", null)
+                        return@setMethodCallHandler
+                    }
+
+                    try {
+                        val sendIntent = if (uris.size == 1) {
+                            Intent(Intent.ACTION_SEND).apply {
+                                type = mimeTypes[0]
+                                putExtra(Intent.EXTRA_STREAM, uris[0])
+                            }
+                        } else {
+                            Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                                when {
+                                    hasImage && hasVideo -> {
+                                        type = "*/*"
+                                        putExtra(
+                                            Intent.EXTRA_MIME_TYPES,
+                                            arrayOf("image/*", "video/*"),
+                                        )
+                                    }
+
+                                    hasVideo -> type = "video/*"
+                                    else -> type = "image/*"
+                                }
+                                putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                            }
+                        }
+
+                        sendIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        val clip = ClipData.newUri(contentResolver, "shared_media", uris[0])
+                        for (i in 1 until uris.size) {
+                            clip.addItem(ClipData.Item(uris[i]))
+                        }
+                        sendIntent.clipData = clip
+
+                        val chooser = Intent.createChooser(sendIntent, title)
+                        startActivity(chooser)
+                        result.success(true)
+                    } catch (e: ActivityNotFoundException) {
+                        result.error("SHARE_ERROR", e.message ?: "No hay apps disponibles para compartir", null)
+                    } catch (e: Exception) {
+                        result.error("SHARE_ERROR", e.message, null)
+                    }
                 }
 
                 else -> result.notImplemented()

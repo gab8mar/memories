@@ -279,6 +279,12 @@ class _AlbumDetailPageState extends ConsumerState<AlbumDetailPage> {
                   bottom: 0,
                   child: SelectionBottomBar(
                     enabled: selectedAssets.isNotEmpty,
+                    onShare: () => shareAssetsBatch(
+                      context: context,
+                      ref: ref,
+                      selected: selectedAssets,
+                      onCompleted: _exitSelection,
+                    ),
                     onFavorite: () async {
                       await toggleFavoritesBatch(
                         ref: ref,
