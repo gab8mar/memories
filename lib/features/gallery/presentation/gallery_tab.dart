@@ -240,6 +240,13 @@ class _GalleryTabState extends ConsumerState<GalleryTab>
             bottom: 0,
             child: SelectionBottomBar(
               enabled: selectedAssets.isNotEmpty,
+              onShare: () => shareAssetsBatch(
+                context: context,
+                ref: ref,
+                selected: selectedAssets,
+                onCompleted: () =>
+                    ref.read(gallerySelectionProvider.notifier).exit(),
+              ),
               onFavorite: () async {
                 await toggleFavoritesBatch(
                   ref: ref,
