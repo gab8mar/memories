@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:memories/core/widgets/app_background.dart';
 import 'package:memories/core/widgets/glass_bottom_bar.dart';
 import 'package:memories/features/albums/presentation/albums_tab.dart';
+import 'package:memories/features/cloud_import/presentation/import_progress_sheet.dart';
 import 'package:memories/features/favorites/presentation/favorites_tab.dart';
 import 'package:memories/features/gallery/presentation/gallery_tab.dart';
 import 'package:memories/features/gallery/presentation/selection_controller.dart';
@@ -71,46 +72,49 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           ref.read(gallerySelectionProvider.notifier).exit();
         }
       },
-      child: AppBackground(
-        child: Scaffold(
-          backgroundColor: Colors.transparent,
-          extendBody: true,
-          body: IndexedStack(
-            index: _currentIndex,
-            children: [
-              GalleryTab(
-                onOpenSettings: _openSettings,
-                onOpenSearch: _openSearch,
-                enableMediaChangeNotify: widget.enableMediaChangeNotify,
-              ),
-              if (_mountedTabs.contains(1))
-                AlbumsTab(
+      child: CloudImportHost(
+        checkPendingOnStart: widget.enableMediaChangeNotify,
+        child: AppBackground(
+          child: Scaffold(
+            backgroundColor: Colors.transparent,
+            extendBody: true,
+            body: IndexedStack(
+              index: _currentIndex,
+              children: [
+                GalleryTab(
                   onOpenSettings: _openSettings,
                   onOpenSearch: _openSearch,
-                )
-              else
-                const SizedBox.shrink(),
-              if (_mountedTabs.contains(2))
-                FavoritesTab(
-                  onOpenSettings: _openSettings,
-                  onOpenSearch: _openSearch,
-                )
-              else
-                const SizedBox.shrink(),
-            ],
-          ),
-          bottomNavigationBar: selection.active
-              ? null
-              : GlassBottomBar(
-                  currentIndex: _currentIndex,
-                  items: _navItems,
-                  onTap: (index) {
-                    setState(() {
-                      _currentIndex = index;
-                      _mountedTabs.add(index);
-                    });
-                  },
+                  enableMediaChangeNotify: widget.enableMediaChangeNotify,
                 ),
+                if (_mountedTabs.contains(1))
+                  AlbumsTab(
+                    onOpenSettings: _openSettings,
+                    onOpenSearch: _openSearch,
+                  )
+                else
+                  const SizedBox.shrink(),
+                if (_mountedTabs.contains(2))
+                  FavoritesTab(
+                    onOpenSettings: _openSettings,
+                    onOpenSearch: _openSearch,
+                  )
+                else
+                  const SizedBox.shrink(),
+              ],
+            ),
+            bottomNavigationBar: selection.active
+                ? null
+                : GlassBottomBar(
+                    currentIndex: _currentIndex,
+                    items: _navItems,
+                    onTap: (index) {
+                      setState(() {
+                        _currentIndex = index;
+                        _mountedTabs.add(index);
+                      });
+                    },
+                  ),
+          ),
         ),
       ),
     );

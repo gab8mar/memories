@@ -9,6 +9,7 @@ import 'package:memories/core/theme/app_colors.dart';
 import 'package:memories/core/theme/theme_mode_controller.dart';
 import 'package:memories/core/widgets/app_background.dart';
 import 'package:memories/core/widgets/memories_dialog.dart';
+import 'package:memories/features/cloud_import/presentation/google_photos_import_page.dart';
 import 'package:memories/features/settings/domain/update_info.dart';
 import 'package:memories/features/settings/presentation/background_photo_picker_page.dart';
 import 'package:memories/features/settings/presentation/grid_columns_controller.dart';
@@ -449,6 +450,24 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           _GroupedCard(
             palette: p,
             children: [
+              _SettingsRow(
+                palette: p,
+                icon: CupertinoIcons.cloud_download,
+                title: 'Importar desde Google Fotos',
+                subtitle: 'Trae fotos de la nube o respaldos de Takeout',
+                trailing: Icon(
+                  CupertinoIcons.chevron_forward,
+                  size: 16,
+                  color: p.textSecondary,
+                ),
+                onTap: () {
+                  Navigator.of(context).push(
+                    CupertinoPageRoute<void>(
+                      builder: (_) => const GooglePhotosImportPage(),
+                    ),
+                  );
+                },
+              ),
               _SettingsRow(
                 palette: p,
                 icon: CupertinoIcons.trash,

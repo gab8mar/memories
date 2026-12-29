@@ -11,6 +11,7 @@ import 'package:memories/core/widgets/grouped_media_slivers.dart';
 import 'package:memories/core/widgets/large_title_header.dart';
 import 'package:memories/core/widgets/selection_action_bar.dart';
 import 'package:memories/features/albums/presentation/albums_controller.dart';
+import 'package:memories/features/cloud_import/presentation/google_photos_import_page.dart';
 import 'package:memories/features/favorites/presentation/favorites_controller.dart';
 import 'package:memories/features/gallery/domain/date_section.dart';
 import 'package:memories/features/gallery/presentation/gallery_controller.dart';
@@ -177,15 +178,23 @@ class _GalleryTabState extends ConsumerState<GalleryTab>
                   ),
                 )
               else if (state.items.isEmpty)
-                const SliverFillRemaining(
+                SliverFillRemaining(
                   hasScrollBody: false,
                   child: Padding(
-                    padding: EdgeInsets.only(bottom: 92),
+                    padding: const EdgeInsets.only(bottom: 92),
                     child: EmptyState(
                       icon: CupertinoIcons.photo_on_rectangle,
                       title: 'Sin fotos ni videos',
                       subtitle:
-                          'Las fotos y videos de tu dispositivo aparecerán aquí.',
+                          'Las fotos y videos de tu dispositivo aparecerán aquí, o puedes importarlas desde Google Fotos.',
+                      actionLabel: 'Importar desde Google Fotos',
+                      onAction: () {
+                        Navigator.of(context).push(
+                          CupertinoPageRoute<void>(
+                            builder: (_) => const GooglePhotosImportPage(),
+                          ),
+                        );
+                      },
                     ),
                   ),
                 )
