@@ -31,14 +31,37 @@ import java.util.concurrent.TimeUnit
 
 class MainActivity : FlutterActivity() {
     private val searchExecutor = Executors.newSingleThreadExecutor()
+    private var mediaImportManager: MediaImportManager? = null
 
     override fun onDestroy() {
+        mediaImportManager?.dispose()
+        mediaImportManager = null
         searchExecutor.shutdownNow()
         super.onDestroy()
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        mediaImportManager?.handleIntent(intent)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (mediaImportManager?.onActivityResult(requestCode, resultCode, data) == true) {
+            return
+        }
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+
+        val importer = MediaImportManager(this)
+        importer.attach(flutterEngine.dartExecutor.binaryMessenger)
+        importer.handleIntent(intent)
+        mediaImportManager = importer
 
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
